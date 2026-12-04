@@ -57,8 +57,25 @@ or a generic desktop style.
 
 ## Icons and motion
 
-- Use the app's own clear, compact icon assets. Do not require a GNOME or KDE
-  icon theme to make core actions understandable.
+- Treat launcher and dock icons separately from in-app action glyphs. Launcher
+  icons use the stable `Icon=` name from the desktop entry, so Omarchy's icon
+  set can replace them without changing the app. Keep the name consistent with
+  the app ID and the icon installed by its package.
+- For Omarchy-owned apps, the active Omarchy icon set is authoritative. Follow
+  the Papercraft artwork and its theme-derived icon color roles; Arcade is the
+  pixel-art alternative. Keep a package icon as a clear fallback, not as a
+  competing desktop brand or a hard-coded copy of one Omarchy theme. New
+  Omarchy app icons should be contributed to Omarchy's icon sets so users get
+  them consistently in the launcher, dock, and titlebar.
+- In-app action icons use one compact, legible visual language within each
+  app: consistent optical size and stroke, simple silhouettes, and the active
+  theme's foreground, muted, accent, or status color according to meaning.
+  Follow the closest Omarchy app's existing glyph component before adding a
+  new icon system. Keep brand marks and user content recognizable; theme the
+  surrounding controls rather than recoloring their meaning.
+- Do not depend on GNOME or KDE icon themes for core actions. Avoid mixing
+  unrelated emoji, filled and outline glyphs, or icon families within one
+  toolbar or menu.
 - Keep animation brief and functional. Respect Omarchy's animation settings
   where the app integrates with them.
 
@@ -73,6 +90,7 @@ or a generic desktop style.
 ## References
 
 - [Omarchy theming](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md)
+- [Omarchy app icon sets](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#app-icons)
 - [Omarchy fonts](https://github.com/omacom/omarchy/blob/quattro/manual/38-fonts.md)
 - Existing implementation patterns: `apps/omasnap/src/chrome-theme.cpp`,
   `apps/folio/src/theme.cpp`, and `apps/hype/src/theme.cpp`.
