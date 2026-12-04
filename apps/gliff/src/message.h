@@ -309,3 +309,6 @@ void validateProtocolPayload(const ProtocolMessage& message,
 Q_DECLARE_METATYPE(gliff::ProtocolMessage)
 Q_DECLARE_METATYPE(gliff::ClientControl)
 Q_DECLARE_METATYPE(gliff::ClipboardMessage)
+Q_DECLARE_METATYPE(gliff::ServerHelloAck)
+Q_DECLARE_METATYPE(gliff::StreamConfig)
+Q_DECLARE_METATYPE(gliff::VideoFrameInfo)

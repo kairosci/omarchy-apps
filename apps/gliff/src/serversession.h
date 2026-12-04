@@ -1,11 +1,13 @@
 #pragma once
 
 #include "message.h"
+#include "clipboardtransfers.h"
 
 #include <QObject>
 #include <QPointer>
 
 #include <cstdint>
+#include <memory>
 
 namespace gliff {
 
@@ -29,6 +31,13 @@ class ServerSession final : public QObject {
   [[nodiscard]] bool sendVideoFrame(quint64 frameId, quint64 presentationTimeUs,
                                     const EncodedVideoFrame& frame,
                                     const QList<Rect>& damage = {});
+  [[nodiscard]] bool sendClipboardMessage(
+      const ProtocolMessage& message,
+      const QList<QByteArray>& payloads = {});
+  [[nodiscard]] bool offerClipboard(const ClipboardOfferInfo& offer);
+  [[nodiscard]] quint32 fetchClipboard(const ClipboardItem& item, QIODevice* sink);
+  [[nodiscard]] bool serveClipboard(quint32 id, QIODevice* source);
+  void cancelClipboard(quint32 id);
 
  signals:
   void resizeRequested(quint32 width, quint32 height, double scale);
@@ -37,6 +46,9 @@ class ServerSession final : public QObject {
   void roundTripMeasured(quint64 milliseconds);
   void clipboardMessageReceived(gliff::ClipboardMessage message);
   void clipboardPayloadReceived(QByteArray bytes, quint32 payloadBytesRemaining);
+  void clipboardOfferChanged(gliff::ClipboardOfferInfo offer);
+  void clipboardRequestReceived(gliff::ClipboardRequestInfo request);
+  void clipboardTransferFinished(quint32 id, bool success, QString error);
   void messageSkipped(quint32 payloadLength);
   void finished();
   void failed(QString message);
@@ -51,6 +63,7 @@ class ServerSession final : public QObject {
   void releaseInput() noexcept;
 
   QPointer<FramedConnection> m_connection;
+  std::unique_ptr<ClipboardTransfers> m_clipboardTransfers;
   ClientInput& m_input;
   quint32 m_maxWidth = 0;
   quint32 m_maxHeight = 0;

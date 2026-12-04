@@ -1,10 +1,11 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Network)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
 pkg_check_modules(WAYLANDCLIENT REQUIRED IMPORTED_TARGET wayland-client)
 pkg_check_modules(OPENH264 REQUIRED IMPORTED_TARGET openh264)
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 set(CMAKE_AUTOMOC ON)
+qt_policy(SET QTP0001 NEW)
 
 set(GLIFF_GENERATED_PROTOCOLS "${CMAKE_CURRENT_BINARY_DIR}/protocols")
 file(MAKE_DIRECTORY "${GLIFF_GENERATED_PROTOCOLS}")
@@ -32,6 +33,10 @@ add_library(gliff-proto STATIC
   src/captureworker.h
   src/clientinput.cpp
   src/clientinput.h
+  src/clientconnection.cpp
+  src/clientconnection.h
+  src/clipboardtransfers.cpp
+  src/clipboardtransfers.h
   src/chroma.cpp
   src/chroma.h
   src/color.cpp
@@ -54,6 +59,8 @@ add_library(gliff-proto STATIC
   src/serverhandshake.h
   src/softwareencoder.cpp
   src/softwareencoder.h
+  src/softwaredecoder.cpp
+  src/softwaredecoder.h
   src/serversession.cpp
   src/serversession.h
   src/stdioiodevice.cpp
@@ -74,9 +81,29 @@ target_compile_options(gliff-proto PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
 add_executable(gliff-server src/servermain.cpp)
 target_compile_features(gliff-server PRIVATE cxx_std_20)
-target_link_libraries(gliff-server PRIVATE gliff-proto Qt6::Core)
+target_link_libraries(gliff-server PRIVATE gliff-proto Qt6::Core Qt6::Gui)
 target_compile_options(gliff-server PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
-install(TARGETS gliff-proto ARCHIVE DESTINATION lib)
-install(TARGETS gliff-server RUNTIME DESTINATION bin)
-install(FILES src/captureworker.h src/clientinput.h src/chroma.h src/color.h src/frame.h src/framedconnection.h src/hypripc.h src/keymap.h src/keymapwatcher.h src/message.h src/outputcapture.h src/serverhandshake.h src/serversession.h src/softwareencoder.h src/stdioiodevice.h src/sshprocess.h src/virtualkeyboard.h src/virtualpointer.h DESTINATION include/gliff)
+qt_add_executable(gliff
+  src/clientmain.cpp
+  src/gliffcontroller.cpp
+  src/gliffcontroller.h
+  src/frameview.cpp
+  src/frameview.h
+)
+qt_add_qml_module(gliff
+  URI Omarchy.Gliff
+  VERSION 1.0
+  QML_FILES Main.qml
+)
+target_compile_features(gliff PRIVATE cxx_std_20)
+target_link_libraries(gliff PRIVATE gliff-proto Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+target_compile_options(gliff PRIVATE -Wall -Wextra -Wpedantic -Werror)
+
+include(GNUInstallDirs)
+install(TARGETS gliff-proto ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+install(TARGETS gliff gliff-server RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES share/gliff.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES share/gliff.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES LICENSE NOTICE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/gliff)
+install(FILES src/captureworker.h src/clientconnection.h src/clientinput.h src/clipboardtransfers.h src/chroma.h src/color.h src/frame.h src/framedconnection.h src/hypripc.h src/keymap.h src/keymapwatcher.h src/message.h src/outputcapture.h src/serverhandshake.h src/serversession.h src/softwareencoder.h src/softwaredecoder.h src/stdioiodevice.h src/sshprocess.h src/virtualkeyboard.h src/virtualpointer.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/gliff)

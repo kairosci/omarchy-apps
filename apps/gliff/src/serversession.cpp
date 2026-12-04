@@ -29,6 +29,17 @@ ServerSession::ServerSession(ServerHandshake* handshake,
     throw std::invalid_argument(
         "ServerSession requires a handshake and connection");
   }
+  m_clipboardTransfers = std::make_unique<ClipboardTransfers>(
+      MessageDirection::Server,
+      [this](const ProtocolMessage& message, const QList<QByteArray>& payloads) {
+        return sendClipboardMessage(message, payloads);
+      }, this);
+  connect(m_clipboardTransfers.get(), &ClipboardTransfers::remoteOfferChanged,
+          this, &ServerSession::clipboardOfferChanged);
+  connect(m_clipboardTransfers.get(), &ClipboardTransfers::requestReceived,
+          this, &ServerSession::clipboardRequestReceived);
+  connect(m_clipboardTransfers.get(), &ClipboardTransfers::transferFinished,
+          this, &ServerSession::clipboardTransferFinished);
   connect(handshake, &ServerHandshake::clientControlReceived, this,
           &ServerSession::handleControl);
   connect(handshake, &ServerHandshake::clipboardMessageReceived, this,
@@ -46,6 +57,28 @@ ServerSession::ServerSession(ServerHandshake* handshake,
 }
 
 ServerSession::~ServerSession() { releaseInput(); }
+
+bool ServerSession::sendClipboardMessage(
+    const ProtocolMessage& message, const QList<QByteArray>& payloads) {
+  return !m_finished && m_connection &&
+         m_connection->sendMessage(message, payloads);
+}
+
+bool ServerSession::offerClipboard(const ClipboardOfferInfo& offer) {
+  return m_clipboardTransfers && m_clipboardTransfers->offer(offer);
+}
+
+quint32 ServerSession::fetchClipboard(const ClipboardItem& item, QIODevice* sink) {
+  return m_clipboardTransfers ? m_clipboardTransfers->fetch(item, sink) : 0;
+}
+
+bool ServerSession::serveClipboard(quint32 id, QIODevice* source) {
+  return m_clipboardTransfers && m_clipboardTransfers->serve(id, source);
+}
+
+void ServerSession::cancelClipboard(quint32 id) {
+  if (m_clipboardTransfers) m_clipboardTransfers->cancel(id);
+}
 
 bool ServerSession::sendVideoFrame(quint64 frameId, quint64 presentationTimeUs,
                                    const EncodedVideoFrame& frame,
@@ -131,12 +164,20 @@ void ServerSession::handleControl(ClientControl control) {
 }
 
 void ServerSession::handleClipboard(ClipboardMessage message) {
-  if (!m_finished) emit clipboardMessageReceived(std::move(message));
+  if (m_finished) return;
+  const quint32 payloadLength = std::holds_alternative<ClipboardDataInfo>(message)
+                                    ? std::get<ClipboardDataInfo>(message).dataLength
+                                    : 0U;
+  if (m_clipboardTransfers) m_clipboardTransfers->receive(message, payloadLength);
+  emit clipboardMessageReceived(std::move(message));
 }
 
 void ServerSession::handlePayload(QByteArray bytes,
                                   quint32 payloadBytesRemaining) {
   if (!m_finished) {
+    if (m_clipboardTransfers) {
+      m_clipboardTransfers->receivePayload(bytes, payloadBytesRemaining);
+    }
     emit clipboardPayloadReceived(std::move(bytes), payloadBytesRemaining);
   }
 }

@@ -368,7 +368,8 @@ struct OutputCapture::Impl {
         state.sourceManager, (*selected)->proxy);
     if (!source) throw std::runtime_error("cannot create output capture source");
     session = ext_image_copy_capture_manager_v1_create_session(
-        state.captureManager, source, 0);
+        state.captureManager, source,
+        EXT_IMAGE_COPY_CAPTURE_MANAGER_V1_OPTIONS_PAINT_CURSORS);
     if (!session) throw std::runtime_error("cannot create output capture session");
     if (ext_image_copy_capture_session_v1_add_listener(session, &kSessionListener,
                                                        &state) < 0) {

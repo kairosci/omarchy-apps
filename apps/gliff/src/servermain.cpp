@@ -7,8 +7,10 @@
 #include "stdioiodevice.h"
 
 #include <QCommandLineParser>
-#include <QCoreApplication>
+#include <QBuffer>
+#include <QClipboard>
 #include <QDateTime>
+#include <QGuiApplication>
 #include <QThread>
 #include <QUuid>
 
@@ -19,6 +21,7 @@
 #include <optional>
 #include <stdexcept>
 #include <tuple>
+#include <unordered_map>
 #include <unistd.h>
 
 namespace {
@@ -149,6 +152,26 @@ class StdioServer final : public QObject {
           logicalDimension(monitor.height, monitor.scale));
       m_session = std::make_unique<ServerSession>(
           &m_handshake, &m_connection, *m_input, hello.caps, m_headlessOutput);
+      connect(m_session.get(), &ServerSession::clipboardOfferChanged, this,
+              [this](const ClipboardOfferInfo& offer) { fetchClipboardText(offer); });
+      connect(m_session.get(), &ServerSession::clipboardRequestReceived, this,
+              [this](const ClipboardRequestInfo& request) { serveClipboardText(request); });
+      connect(m_session.get(), &ServerSession::clipboardTransferFinished, this,
+              [this](quint32 id, bool success, const QString&) {
+                m_clipboardSources.erase(id);
+                const auto sink = m_clipboardSinks.find(id);
+                if (sink == m_clipboardSinks.end()) return;
+                if (success) {
+                  const QString text = QString::fromUtf8(sink->second->data());
+                  setClipboardText(text);
+                }
+                m_clipboardSinks.erase(sink);
+              });
+      if (auto* clipboard = QGuiApplication::clipboard()) {
+        connect(clipboard, &QClipboard::dataChanged, this,
+                &StdioServer::offerClipboardText);
+        offerClipboardText();
+      }
       connect(m_session.get(), &ServerSession::finished, this,
               [this] { stopCapture(); });
       connect(m_session.get(), &ServerSession::failed, this,
@@ -183,6 +206,68 @@ class StdioServer final : public QObject {
   }
 
  private:
+  void offerClipboardText() {
+    if (!m_session) return;
+    auto* clipboard = QGuiApplication::clipboard();
+    if (!clipboard) return;
+    const QString text = clipboard->text();
+    if (m_clipboardOfferInitialized && text == m_localClipboardText) return;
+    m_localClipboardText = text;
+    m_clipboardOfferInitialized = true;
+    ClipboardOfferInfo offer;
+    offer.serial = ++m_clipboardSerial;
+    if (offer.serial == 0) offer.serial = ++m_clipboardSerial;
+    offer.mimeTypes = {QStringLiteral("text/plain;charset=utf-8"),
+                       QStringLiteral("text/plain")};
+    static_cast<void>(m_session->offerClipboard(offer));
+  }
+
+  void setClipboardText(const QString& text) {
+    m_localClipboardText = text;
+    if (auto* clipboard = QGuiApplication::clipboard();
+        clipboard && clipboard->text() != text) {
+      clipboard->setText(text, QClipboard::Clipboard);
+    }
+  }
+
+  void serveClipboardText(const ClipboardRequestInfo& request) {
+    if (!m_session || request.item.type != ClipboardItem::Type::Mime ||
+        (request.item.mime != QStringLiteral("text/plain;charset=utf-8") &&
+         request.item.mime != QStringLiteral("text/plain"))) {
+      if (m_session) m_session->cancelClipboard(request.id);
+      return;
+    }
+    auto source = std::make_unique<QBuffer>();
+    source->setData(m_localClipboardText.toUtf8());
+    if (!source->open(QIODevice::ReadOnly)) {
+      m_session->cancelClipboard(request.id);
+      return;
+    }
+    auto* sourceDevice = source.get();
+    m_clipboardSources.emplace(request.id, std::move(source));
+    if (!m_session->serveClipboard(request.id, sourceDevice)) {
+      m_clipboardSources.erase(request.id);
+    }
+  }
+
+  void fetchClipboardText(const ClipboardOfferInfo& offer) {
+    if (!m_session ||
+        (!offer.mimeTypes.contains(QStringLiteral("text/plain;charset=utf-8")) &&
+         !offer.mimeTypes.contains(QStringLiteral("text/plain")))) {
+      return;
+    }
+    auto sink = std::make_unique<QBuffer>();
+    if (!sink->open(QIODevice::ReadWrite)) return;
+    auto* sinkDevice = sink.get();
+    const QString mime = offer.mimeTypes.contains(
+                             QStringLiteral("text/plain;charset=utf-8"))
+                             ? QStringLiteral("text/plain;charset=utf-8")
+                             : QStringLiteral("text/plain");
+    const quint32 id = m_session->fetchClipboard(
+        ClipboardItem{ClipboardItem::Type::Mime, mime, 0}, sinkDevice);
+    if (id != 0) m_clipboardSinks.emplace(id, std::move(sink));
+  }
+
   static quint32 evenDimension(quint32 value) { return value & ~quint32{1}; }
 
   static quint32 logicalDimension(quint32 physical, float scale) {
@@ -250,6 +335,11 @@ class StdioServer final : public QObject {
   std::unique_ptr<HeadlessOutput> m_output;
   std::unique_ptr<ClientInput> m_input;
   std::unique_ptr<ServerSession> m_session;
+  std::unordered_map<quint32, std::unique_ptr<QBuffer>> m_clipboardSources;
+  std::unordered_map<quint32, std::unique_ptr<QBuffer>> m_clipboardSinks;
+  QString m_localClipboardText;
+  quint32 m_clipboardSerial = 0;
+  bool m_clipboardOfferInitialized = false;
   QString m_outputName;
   ChromaMode m_chroma = ChromaMode::Single420;
   std::optional<std::tuple<quint32, quint32, float>> m_pendingResize;
@@ -260,9 +350,9 @@ class StdioServer final : public QObject {
 }  // namespace
 
 int main(int argc, char* argv[]) {
-  QCoreApplication app(argc, argv);
-  QCoreApplication::setApplicationName(QStringLiteral("gliff-server"));
-  QCoreApplication::setApplicationVersion(QStringLiteral("0.1.0"));
+  QGuiApplication app(argc, argv);
+  QGuiApplication::setApplicationName(QStringLiteral("gliff-server"));
+  QGuiApplication::setApplicationVersion(QStringLiteral("0.1.0"));
 
   QCommandLineParser parser;
   parser.setApplicationDescription(QStringLiteral("Headless H.264 server for Gliff"));
