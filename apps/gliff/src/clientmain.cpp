@@ -1,19 +1,25 @@
 #include "frameview.h"
+#include "glifftheme.h"
 #include "gliffcontroller.h"
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QFont>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
 
 int main(int argc, char* argv[]) {
+  // Gliff reads Omarchy's palette directly; the GTK platform theme is not
+  // needed for its Qt Quick controls.
+  qputenv("QT_QPA_PLATFORMTHEME", "generic");
   QGuiApplication app(argc, argv);
   app.setApplicationName(QStringLiteral("gliff"));
   app.setOrganizationName(QStringLiteral("Omarchy"));
   app.setApplicationVersion(QStringLiteral("0.1.0"));
   app.setDesktopFileName(QStringLiteral("gliff"));
+  app.setFont(QFont(QStringLiteral("monospace")));
   QQuickStyle::setStyle(QStringLiteral("Material"));
 
   QCommandLineParser parser;
@@ -52,8 +58,10 @@ int main(int argc, char* argv[]) {
   if (parser.isSet(fullChromaOption)) serverArguments.append(QStringLiteral("--full-chroma"));
 
   gliff::GliffController controller;
+  GliffTheme theme;
   QQmlApplicationEngine engine;
   engine.rootContext()->setContextProperty(QStringLiteral("gliff"), &controller);
+  engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
   const QStringList hosts = parser.positionalArguments();
   engine.rootContext()->setContextProperty(QStringLiteral("initialHost"),
                                            hosts.isEmpty() ? QString() : hosts.first());

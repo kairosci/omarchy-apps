@@ -29,7 +29,7 @@ Complete the Omarchy apps in this monorepo that replace GNOME apps and services 
 - Inventory all 17 targets, desktop dependencies, documented gaps, and compatibility limits.
 - Distinguish GNOME dependencies from shared freedesktop APIs and formats.
 - Publish this plan and task board in `tasks/`.
-- Define the Omarchy visual style in `docs/app-style.md` from the active palette and configured system-font rules; align the Gliff palette and Hype editor monospace font with those settings.
+- Define the Omarchy visual style in `docs/app-style.md` from the active palette and configured system-font rules; align Gliff's live Material palette and monospace alias and Hype's editor monospace font with those settings.
 
 ### Sprint 1 — Folio: app-owned bookmarks and recent items
 

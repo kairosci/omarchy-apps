@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Material
 import QtQuick.Layouts
 import Omarchy.Gliff
 
@@ -11,16 +12,11 @@ ApplicationWindow {
     minimumHeight: 360
     visible: true
     title: "Gliff"
-    SystemPalette {
-        id: systemPalette
-        colorGroup: window.active ? SystemPalette.Active : SystemPalette.Inactive
-    }
-
-    Material.theme: Material.System
-    Material.background: systemPalette.window
-    Material.foreground: systemPalette.windowText
-    Material.accent: systemPalette.highlight
-    color: systemPalette.window
+    Material.theme: theme.light ? Material.Light : Material.Dark
+    Material.background: theme.colors.background
+    Material.foreground: theme.colors.foreground
+    Material.accent: theme.colors.accent
+    color: theme.colors.background
 
     property bool headless: initialHeadless
     property string outputName: initialOutput
@@ -33,7 +29,7 @@ ApplicationWindow {
     }
 
     header: ToolBar {
-        Material.background: systemPalette.window
+        Material.background: theme.colors.background
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 12
@@ -176,7 +172,7 @@ ApplicationWindow {
         Rectangle {
             Layout.fillWidth: true
             height: 32
-            color: systemPalette.window
+            color: theme.colors.background
             Label {
                 anchors.fill: parent
                 anchors.leftMargin: 12

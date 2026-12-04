@@ -16,6 +16,10 @@ or a generic desktop style.
 - Apps with custom-painted chrome should watch the active theme files and
   refresh when Omarchy changes themes. Apps using Omarchy's Qt platform theme
   should use the provided palette rather than reimplementing it.
+- Qt Quick apps that provide their own Material palette should read the active
+  Omarchy `colors.toml`, watch for theme switches, and bind Material's
+  background, foreground, accent, and light/dark mode to that palette. Gliff's
+  `GliffTheme` is the reference implementation for a compact Qt Quick client.
 - Keep app-specific colors only where the product meaning must remain stable,
   such as the color of a document annotation. Do not let these override the
   Omarchy chrome palette.
@@ -28,6 +32,9 @@ or a generic desktop style.
 - In Qt, use the system font or the `monospace` fontconfig alias as appropriate
   so a user's Omarchy font selection is respected. Do not hard-code Adwaita,
   Inter, or another desktop's font as the application-wide UI font.
+- Set a general-purpose Qt app font to `monospace` when the UI should follow
+  Omarchy's configured font. Keep a fixed monospace face only for content
+  whose format or user-selected editor setting makes that choice meaningful.
 - Use a clear size and weight hierarchy. Reserve bold text for short labels and
   active states rather than whole panels.
 

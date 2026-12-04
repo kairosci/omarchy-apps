@@ -89,6 +89,8 @@ target_compile_options(gliff-server PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
 qt_add_executable(gliff
   src/clientmain.cpp
+  src/glifftheme.cpp
+  src/glifftheme.h
   src/gliffcontroller.cpp
   src/gliffcontroller.h
   src/frameview.cpp
