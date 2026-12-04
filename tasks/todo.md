@@ -71,6 +71,8 @@
 
 - [x] Compare non-GNOME backends for SFTP, SMB/WebDAV, UDisks volumes, eject, and trash; see `apps/folio/docs/backend-migration.md`.
 - [x] Define the URI-based storage boundary and migration sequence in `apps/folio/docs/backend-migration.md`.
+- [x] Replace Folio sidebar volume discovery and release actions with UDisks2 over QtDBus; keep the UDisks drive identity stable through asynchronous eject/unmount.
+- [ ] Verify on removable media with multiple mounted filesystems and an unlocked encrypted volume; confirm eject/unmount failures are surfaced safely.
 - [ ] Migrate and verify each flow while preserving supported behavior.
 - [ ] Remove GIO/GVfs from Folio only when no required source or flow depends on it.
 

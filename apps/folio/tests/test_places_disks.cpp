@@ -1,6 +1,9 @@
 #include "test_helpers.h"
 
 #include <QDBusVariant>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 
 #include <sys/stat.h>
@@ -288,16 +291,30 @@ private slots:
         QCOMPARE(namesByPath.value(home.filePath("Projects/sub/my space")), QString("my space"));
         QCOMPARE(namesByPath.value(home.filePath("Work2/other")), QString("Sibling"));
 
-        QFile file(bookmarks);
+        QFile file(home.filePath(".config/folio/bookmarks.json"));
         QVERIFY(file.open(QIODevice::ReadOnly));
-        const QByteArray saved = file.readAll();
-        QVERIFY(saved.contains(QUrl::fromLocalFile(home.filePath("Projects/direct")).toEncoded() + " Direct  \n"));
-        QVERIFY(saved.contains("sftp://studio/Work/remote Remote"));
-        QVERIFY(saved.contains("Work2/other"));
-        QVERIFY(saved.contains("OldFolder/child"));
-        QVERIFY(!saved.contains("RenamedFile/child"));
-        QVERIFY(!saved.contains("Work/direct"));
-        QVERIFY(!saved.contains("Work/sub"));
+        const QJsonArray saved = QJsonDocument::fromJson(file.readAll()).array();
+        QHash<QString, QString> savedLabels;
+        for (const QJsonValue &value : saved) {
+            const QJsonObject entry = value.toObject();
+            savedLabels.insert(entry.value("uri").toString(), entry.value("label").toString());
+        }
+        const auto uri = [](const QString &path) {
+            return QString::fromUtf8(QUrl::fromLocalFile(path).toEncoded());
+        };
+        QCOMPARE(savedLabels.value(uri(home.filePath("Projects/direct"))), QString("Direct"));
+        QVERIFY(savedLabels.contains("sftp://studio/Work/remote"));
+        QVERIFY(savedLabels.contains(uri(home.filePath("Work2/other"))));
+        QVERIFY(savedLabels.contains(uri(home.filePath("OldFolder/child"))));
+        QVERIFY(!savedLabels.contains(uri(home.filePath("RenamedFile/child"))));
+        QVERIFY(!savedLabels.contains(uri(home.filePath("Work/direct"))));
+        QVERIFY(!savedLabels.contains(uri(home.filePath("Work/sub/deep"))));
+
+        QFile legacyFile(bookmarks);
+        QVERIFY(legacyFile.open(QIODevice::ReadOnly));
+        const QByteArray legacy = legacyFile.readAll();
+        QVERIFY(legacy.contains(QUrl::fromLocalFile(home.filePath("Work/direct")).toEncoded() + " Direct  \n"));
+        QVERIFY(legacy.contains("Work/sub/deep"));
     }
 
     // Hide in a Home folder's sidebar menu takes it out of Home; Show in
@@ -745,7 +762,7 @@ private slots:
             {"/run/media/me/Photos/again", "/dev/sdb1", "exfat", "Photos"},
             {"/run/user/1000/gvfs", "gvfsd-fuse", "fuse.gvfsd-fuse", ""},
         };
-        const auto drives = Places::physicalDrives(mounts, "/dev/mapper/root");
+        const auto drives = Places::physicalDrives(mounts);
         QCOMPARE(drives.size(), 2);
         QCOMPARE(drives.at(0).toMap().value("name").toString(), QString("archive"));
         QCOMPARE(drives.at(1).toMap().value("name").toString(), QString("Photos"));
@@ -755,21 +772,40 @@ private slots:
     void drivesSayHowTheyreLetGoOf()
     {
         // A stick or card is ejected, so it's safe to pull out; a disk that
-        // can only be unmounted is unmounted; one GIO can't let go of (only
-        // fstab knows it) has no button at all.
+        // can only be unmounted is unmounted; one UDisks can't release has
+        // no button at all.
         Places::Mount stick{"/run/media/me/Photos", "/dev/sdb1", "exfat", "Photos"};
         stick.canEject = stick.canUnmount = true;
         stick.free = 120'000'000'000;
         Places::Mount disk{"/run/media/me/Backup", "/dev/sdc1", "ext4", "Backup"};
         disk.canUnmount = true;
         const Places::Mount fixed{"/mnt/archive", "/dev/sda1", "ext4", ""};
-        const auto drives = Places::physicalDrives({stick, disk, fixed}, "/dev/nvme0n1p2");
+        const auto drives = Places::physicalDrives({stick, disk, fixed});
         QCOMPARE(drives.size(), 3);
         QCOMPARE(drives.at(0).toMap().value("release").toString(), QString("eject"));
         QCOMPARE(drives.at(1).toMap().value("release").toString(), QString("unmount"));
         QCOMPARE(drives.at(2).toMap().value("release").toString(), QString());
         QCOMPARE(drives.at(0).toMap().value("free").toLongLong(), 120'000'000'000);
         QCOMPARE(drives.at(2).toMap().value("free").toLongLong(), -1);
+    }
+
+    void driveRowsKeepUDisksIdentityAndMounts()
+    {
+        Places::Mount stick{"/run/media/me/Photos", "/dev/sdb", "exfat", "Photos"};
+        stick.canEject = true;
+        stick.identity = "stable-drive-id";
+        stick.mounts = {"/run/media/me/Photos", "/run/media/me/Backup"};
+        stick.filesystems = {"/org/freedesktop/UDisks2/block_devices/sdb1",
+                             "/org/freedesktop/UDisks2/block_devices/sdb2"};
+        stick.unlocked = {"/org/freedesktop/UDisks2/block_devices/dm_2d0"};
+
+        const auto drives = Places::physicalDrives({stick});
+        QCOMPARE(drives.size(), 1);
+        const QVariantMap drive = drives.first().toMap();
+        QCOMPARE(drive.value("identity").toString(), QString("stable-drive-id"));
+        QCOMPARE(drive.value("mounts").toStringList(), stick.mounts);
+        QCOMPARE(drive.value("filesystems").toStringList(), stick.filesystems);
+        QCOMPARE(drive.value("unlocked").toStringList(), stick.unlocked);
     }
 
     void disksParseWholeDisksFromUdisks()

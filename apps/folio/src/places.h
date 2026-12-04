@@ -3,9 +3,12 @@
 #include <QFutureWatcher>
 #include <QList>
 #include <QObject>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QVariantList>
+#include <utility>
 
 struct FolioBookmark {
     QString uri;
@@ -56,30 +59,39 @@ public:
     // so (failed).
     Q_INVOKABLE void renamed(const QString &from, const QString &to);
 
-    // Lets go of the drive at `path`: ejects it when it can be (so a stick
-    // or card is safe to pull out), otherwise unmounts it. Off the UI
-    // thread, in GIO; `failed` says why when it can't.
+    // Lets go of the drive at `path`: ejects/powers it off when possible,
+    // otherwise unmounts it. UDisks work runs off the UI thread; `failed`
+    // says why when it can't.
     Q_INVOKABLE void eject(const QString &path);
     // Whatever shows a folder on the drive mounted at `root` leaves it,
     // before the drive is let go of or changed.
     Q_INVOKABLE void leave(const QString &root);
 
     struct Mount {
+        Mount() = default;
+        Mount(QString rootPath, QString devicePath, QString filesystemType, QString displayLabel)
+            : root(std::move(rootPath)), device(std::move(devicePath)), type(std::move(filesystemType)),
+              label(std::move(displayLabel)) {}
+
         QString root;
         QString device;
         QString type;
         QString label;
-        // What GIO can do with it, and the bytes left on it for the user;
+        // What UDisks can do with it and the bytes left on it for the user;
         // -1 when that isn't known.
         bool canEject = false;
         bool canUnmount = false;
         qint64 free = -1;
+        QString identity;
+        QStringList mounts;
+        QStringList filesystems;
+        QStringList unlocked;
     };
     // The physical drives among the mounts, one entry per drive: removable
     // and extra internal disks, never the system's own partitions. Each
     // says how it's let go of ("release": "eject", "unmount", or empty when
     // it can't be) and how much is free.
-    static QVariantList physicalDrives(const QList<Mount> &mounts, const QString &systemDevice);
+    static QVariantList physicalDrives(const QList<Mount> &mounts);
 
 signals:
     void changed();
@@ -116,6 +128,5 @@ private:
     QFutureWatcher<QList<Mount>> m_mounts;
     // Another refresh was asked for while one was reading.
     bool m_rereadMounts = false;
-    // The device the system runs from, read once: it doesn't change.
-    QString m_systemDevice;
+    QSet<QString> m_releasingRoots;
 };

@@ -10,7 +10,7 @@ ships this monorepo's C++ source.
 | --- | --- | --- | --- | --- |
 | Fantasi | Generate images with local models | None declared outside Qt | D-Bus; local model runtime and network APIs | Recipe exists outside this repo |
 | Flowtunes | Generate music with local models | None declared outside Qt | D-Bus; local model runtime and network APIs | Recipe exists outside this repo |
-| Folio | File manager and file chooser | GIO, gio-unix, Fontconfig; optional Wayland client | GIO/GVfs remote mounts, UDisks and trash integration, FileManager1 and file chooser portals | Recipe exists outside this repo |
+| Folio | File manager and file chooser | GIO, gio-unix, Fontconfig; optional Wayland client | GIO/GVfs remote mounts and trash/default-app integration; UDisks2 over QtDBus for volume discovery/eject; FileManager1 and file chooser portals | Recipe exists outside this repo |
 | Gliff | Remote desktop over SSH | xkbcommon, wayland-client, OpenH264, FFmpeg libavcodec/libavutil | Wayland capture/input, Hyprland IPC, SSH; VA-API H.264 with OpenH264 fallback | Recipe exists outside this repo, but it packages upstream Rust/GTK4/libadwaita Gliff rather than this C++ target |
 | Hype | Markdown presentations and visual slide editor | libwebp, libwebpdemux, zlib; Qt PDF is optional | D-Bus and XDG portals | Recipe exists outside this repo |
 | Monologue | Webcam recorder | libpulse, libturbojpeg | PulseAudio/PipeWire Pulse interface; Qt Multimedia camera support | Recipe exists outside this repo |
@@ -31,7 +31,7 @@ ships this monorepo's C++ source.
 - All 17 targets are implemented in C++ and built independently through
   `OMARCHY_APP` at the repository root.
 - GIO/GVfs is a direct dependency of Folio and remains until its remote mount,
-  volume, eject, and trash flows have replacements with equivalent behavior.
+  trash, and default-app flows have replacements with equivalent behavior.
 - D-Bus, Secret Service, XDG Desktop Portal, UDisks2, and clipboard MIME types
   are interoperability interfaces. Their use is tracked separately from
   GNOME application and library dependencies.

@@ -81,3 +81,18 @@ No step is complete based on compilation alone. Each backend needs protocol
 round-trip checks and file-operation safety coverage before the old path is
 removed. In particular, remote host-key verification, secret handling,
 partial-transfer cleanup, and non-interactive failures must be explicit.
+
+## Current implementation
+
+The sidebar's local-volume discovery and release actions use the existing
+UDisks2 client in `src/disks.{h,cpp}`. Folio joins UDisks mount points to
+`QStorageInfo` for available space, groups mounted partitions by disk, and
+keeps the UDisks identity plus filesystem and mount-point lists with each row.
+Release rechecks that identity on a worker thread, unmounts every filesystem,
+locks unlocked encrypted volumes before ejecting or powering off the drive,
+and reports failures in Folio. An unmount-only action leaves encrypted volumes
+unlocked, matching its narrower intent.
+
+This completes the source migration for local-volume discovery and release.
+Hardware verification remains open for disks with multiple mounted
+filesystems, encrypted volumes, authorization prompts, and busy-device errors.

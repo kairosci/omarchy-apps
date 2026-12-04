@@ -5,26 +5,20 @@
 
 #include <QCollator>
 #include <QDir>
+#include <QEventLoopLocker>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QSaveFile>
-#include <QUrl>
-#include <QFileInfo>
 #include <QStandardPaths>
 #include <QStorageInfo>
+#include <QUrl>
 #include <QtConcurrent>
-#include <QPointer>
 #include <algorithm>
 #include <memory>
-
-// GIO's headers use `signals` as a struct member, which Qt defines as a
-// keyword.
-#undef signals
-#include <gio/gio.h>
-#define signals Q_SIGNALS
 
 namespace {
 
@@ -88,72 +82,6 @@ QVariantList parseBookmarks(const QList<FolioBookmark> &bookmarks, const QString
     return pinned;
 }
 
-// Visits every GIO mount that has a local root path, stopping early when `fn`
-// returns false. The monitor is kept: let go of, it's made again on the next
-// call, asking each of GVfs's volume monitors for its mounts over D-Bus.
-template <typename Fn>
-void forEachGMount(Fn &&fn) {
-    static GVolumeMonitor *const monitor = g_volume_monitor_get();
-    GList *mounts = g_volume_monitor_get_mounts(monitor);
-    for (GList *l = mounts; l; l = l->next) {
-        GMount *gmount = G_MOUNT(l->data);
-        GFile *root = g_mount_get_root(gmount);
-        char *rootPath = g_file_get_path(root);
-        bool keepGoing = true;
-        if (rootPath) {
-            keepGoing = fn(QString::fromUtf8(rootPath), gmount);
-            g_free(rootPath);
-        }
-        g_object_unref(root);
-        if (!keepGoing)
-            break;
-    }
-    g_list_free_full(mounts, g_object_unref);
-}
-
-// GIO's mount at `path`, with a reference for the caller, or null when GIO
-// doesn't list one there (a drive only fstab knows of, which a user can't
-// unmount anyway).
-GMount *mountAt(const QString &path) {
-    GMount *found = nullptr;
-    forEachGMount([&](const QString &rootPath, GMount *gmount) {
-        if (rootPath != path)
-            return true;
-        found = G_MOUNT(g_object_ref(gmount));
-        return false;
-    });
-    return found;
-}
-
-// What an eject or unmount needs to report back once GIO is done. The
-// sidebar can be gone by then, so it's held by a guard.
-struct Release {
-    QPointer<Places> places;
-    QString name;
-    bool eject;
-};
-
-void released(GObject *source, GAsyncResult *result, gpointer data) {
-    std::unique_ptr<Release> release(static_cast<Release *>(data));
-    GError *error = nullptr;
-    const bool ok = release->eject ? g_mount_eject_with_operation_finish(G_MOUNT(source), result, &error)
-                                   : g_mount_unmount_with_operation_finish(G_MOUNT(source), result, &error);
-    if (Places *places = release->places.data()) {
-        if (ok) {
-            places->refresh();
-        } else if (g_error_matches(error, G_IO_ERROR, G_IO_ERROR_BUSY)) {
-            emit places->failed(release->eject ? Places::tr("%1 is in use and can't be ejected.").arg(release->name)
-                                               : Places::tr("%1 is in use and can't be unmounted.").arg(release->name));
-        } else if (!g_error_matches(error, G_IO_ERROR, G_IO_ERROR_FAILED_HANDLED)) {
-            const QString why = QString::fromUtf8(error ? error->message : "");
-            emit places->failed(release->eject ? Places::tr("Couldn't eject %1: %2").arg(release->name, why)
-                                               : Places::tr("Couldn't unmount %1: %2").arg(release->name, why));
-        }
-    }
-    if (error)
-        g_error_free(error);
-}
-
 // Whether a mount could be a physical drive to show in the sidebar: a real
 // block device (not loop or zram), not a pseudo-filesystem, and not mounted
 // where the system lives.
@@ -171,7 +99,6 @@ Places::Places(const QString &home, QObject *parent)
     : QObject(parent), m_home(home.isEmpty() ? QDir::homePath() : home), m_realHome(home.isEmpty()) {
     // Drives get plugged in and folders come and go: a gentle poll keeps
     // the sidebar honest without any background service.
-    m_systemDevice = QString::fromUtf8(QStorageInfo::root().device());
     connect(&m_mounts, &QFutureWatcherBase::finished, this, &Places::mountsRead);
     m_poll.setInterval(15000);
     connect(&m_poll, &QTimer::timeout, this, &Places::refresh);
@@ -497,20 +424,21 @@ void Places::unpin(const QString &path) {
     emit changed();
 }
 
-QVariantList Places::physicalDrives(const QList<Mount> &mounts, const QString &systemDevice) {
+QVariantList Places::physicalDrives(const QList<Mount> &mounts) {
     QVariantList drives;
     QStringList seen;
     for (const Mount &m : mounts) {
         // Btrfs subvolumes of the system disk share its device.
-        if (!isPhysicalMount(m.root, m.device, m.type) || m.device == systemDevice || seen.contains(m.device))
+        if (!isPhysicalMount(m.root, m.device, m.type) || seen.contains(m.device))
             continue;
         seen << m.device;
         const QString name = m.label.isEmpty() ? QFileInfo(m.root).fileName() : m.label;
-        // A drive that can be ejected is one to pull out afterwards; only
-        // eject makes sure it can be (the stick powered down, the disc out).
+        // UDisks powers down a removable drive when possible, or ejects its
+        // media. Otherwise it can still unmount its filesystems.
         const QString release = m.canEject ? "eject" : m.canUnmount ? "unmount" : "";
         drives << QVariantMap{{"name", name.isEmpty() ? m.root : name}, {"path", m.root}, {"icon", "drive"},
-                              {"release", release}, {"free", m.free}};
+                              {"release", release}, {"free", m.free}, {"identity", m.identity},
+                              {"mounts", m.mounts}, {"filesystems", m.filesystems}, {"unlocked", m.unlocked}};
     }
     return drives;
 }
@@ -521,21 +449,33 @@ QList<Places::Mount> Places::readMounts() {
     // Shortest path first, so a drive mounted twice is listed at its top.
     std::sort(volumes.begin(), volumes.end(),
               [](const QStorageInfo &a, const QStorageInfo &b) { return a.rootPath().size() < b.rootPath().size(); });
-    for (const QStorageInfo &v : volumes) {
-        const QString root = v.rootPath();
-        const QString device = QString::fromUtf8(v.device());
-        const QString type = QString::fromUtf8(v.fileSystemType());
-        // Skip pseudo, non-block and system mounts before calling isReady()/bytesAvailable()
-        // so we never issue statvfs() on virtual or unresponsive network filesystems.
-        if (!isPhysicalMount(root, device, type))
+    const QList<Disk> disks = Disks::instance()->list();
+    for (const Disk &disk : disks) {
+        if (Disks::holdsSystem(disk) || disk.hintSystem || disk.device.isEmpty())
             continue;
-        if (!v.isValid() || !v.isReady())
-            continue;
-        Mount mount{root, device, type, v.name()};
-        // A read-only medium (an installer image, a DVD) has nothing free to
-        // speak of; it says nothing rather than "0 B free".
-        mount.free = v.isReadOnly() ? -1 : v.bytesAvailable();
-        mounts << mount;
+        for (const QStorageInfo &v : volumes) {
+            const QString root = QDir::cleanPath(v.rootPath());
+            if (!disk.mounts.contains(root))
+                continue;
+            const QString type = QString::fromUtf8(v.fileSystemType());
+            // Skip pseudo, non-block and system mounts before calling
+            // isReady()/bytesAvailable(), so a network filesystem cannot
+            // hold up the sidebar.
+            if (!isPhysicalMount(root, disk.device, type) || !v.isValid() || !v.isReady())
+                continue;
+            Mount mount{root, disk.device, type, disk.label.isEmpty() ? Disks::name(disk) : disk.label};
+            mount.canEject = disk.canPowerOff || disk.ejectable;
+            mount.canUnmount = !disk.filesystems.isEmpty();
+            mount.identity = disk.identity;
+            mount.mounts = disk.mounts;
+            mount.filesystems = disk.filesystems;
+            mount.unlocked = disk.unlocked;
+            // A read-only medium (an installer image, a DVD) has nothing
+            // free to speak of; it says nothing rather than "0 B free".
+            mount.free = v.isReadOnly() ? -1 : v.bytesAvailable();
+            mounts << mount;
+            break;
+        }
     }
     return mounts;
 }
@@ -556,34 +496,7 @@ void Places::refreshDevices() {
 
 void Places::mountsRead() {
     QList<Mount> mounts = m_mounts.result();
-    // What GIO can do with each drive is asked here, on the UI thread, where
-    // GIO's volume monitor lives; fetch the mount list once for all drives.
-    if (!mounts.isEmpty()) {
-        struct GMountInfo {
-            bool canEject = false;
-            bool canUnmount = false;
-            QString name;
-        };
-        QHash<QString, GMountInfo> byRoot;
-        forEachGMount([&](const QString &rootPath, GMount *gmount) {
-            char *name = g_mount_get_name(gmount);
-            byRoot.insert(rootPath, {bool(g_mount_can_eject(gmount)), bool(g_mount_can_unmount(gmount)),
-                                     QString::fromUtf8(name)});
-            g_free(name);
-            return true;
-        });
-        for (Mount &mount : mounts) {
-            if (const auto it = byRoot.constFind(mount.root); it != byRoot.cend()) {
-                mount.canEject = it->canEject;
-                mount.canUnmount = it->canUnmount;
-                // Unlabeled, it goes by GIO's name ("2.0 TB Volume") rather
-                // than the UUID udisks mounts it under.
-                if (mount.label.isEmpty())
-                    mount.label = it->name;
-            }
-        }
-    }
-    const QVariantList devices = physicalDrives(mounts, m_systemDevice);
+    const QVariantList devices = physicalDrives(mounts);
     if (devices != m_devices) {
         m_devices = devices;
         emit changed();
@@ -606,18 +519,40 @@ void Places::eject(const QString &path) {
         if (d.toMap().value("path").toString() == path)
             drive = d.toMap();
     const QString release = drive.value("release").toString();
-    GMount *mount = release.isEmpty() ? nullptr : mountAt(path);
-    if (!mount)
+    const QString identity = drive.value("identity").toString();
+    if (release.isEmpty() || identity.isEmpty() || m_releasingRoots.contains(path))
         return;
-    leave(path);
-    // Without a mount operation, a drive in use is reported as busy rather
-    // than put to a question nobody here would answer, which GIO takes as a
-    // cancel. Qt runs on GLib's main loop, so the answer comes back on the
-    // UI thread.
-    auto *context = new Release{this, drive.value("name").toString(), release == "eject"};
-    if (context->eject)
-        g_mount_eject_with_operation(mount, G_MOUNT_UNMOUNT_NONE, nullptr, nullptr, released, context);
-    else
-        g_mount_unmount_with_operation(mount, G_MOUNT_UNMOUNT_NONE, nullptr, nullptr, released, context);
-    g_object_unref(mount);
+    const QString name = drive.value("name").toString();
+    const QStringList roots = drive.value("mounts").toStringList().isEmpty() ? QStringList{path}
+                                                                               : drive.value("mounts").toStringList();
+    for (const QString &root : roots)
+        leave(root);
+    m_releasingRoots.insert(path);
+
+    const auto disks = Disks::instance();
+    auto *watcher = new QFutureWatcher<QString>(this);
+    auto running = std::make_shared<QEventLoopLocker>();
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, path, name] {
+        const QString error = watcher->result();
+        watcher->deleteLater();
+        m_releasingRoots.remove(path);
+        refresh();
+        if (!error.isEmpty())
+            emit failed(tr("Couldn't release %1: %2").arg(name, error));
+    });
+    watcher->setFuture(QtConcurrent::run([disks, identity, release, running] {
+        Q_UNUSED(running);
+        const std::optional<Disk> disk = disks->diskWithId(identity);
+        if (!disk)
+            return Places::tr("The drive was changed or removed.");
+        if (release == "eject") {
+            if (const QString error = disks->releaseForWrite(*disk); !error.isEmpty())
+                return error;
+            return disks->eject(*disk);
+        }
+        for (const QString &filesystem : disk->filesystems)
+            if (const QString error = disks->unmount(filesystem); !error.isEmpty())
+                return error;
+        return QString();
+    }));
 }
