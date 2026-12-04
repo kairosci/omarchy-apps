@@ -316,9 +316,16 @@ void FolderModel::loadPath() {
             m_staleClear.start();
         }
     }
-    // Plugins' views have nothing to watch: their plugins are polled.
-    if (!isPluginView(m_path))
-        m_watcher.addPath(m_path == recentPath() ? recentFile() : m_path);
+    // Plugins' views have nothing to watch: their plugins are polled. Watch
+    // Folio's Recents directory so first import and atomic file replacement
+    // are both visible, even when the file didn't exist when the view opened.
+    if (m_path == recentPath()) {
+        const QString recentDirectory = QFileInfo(recentFile()).absolutePath();
+        QDir().mkpath(recentDirectory);
+        m_watcher.addPath(recentDirectory);
+    } else if (!isPluginView(m_path)) {
+        m_watcher.addPath(m_path);
+    }
     reload();
 }
 

@@ -8,7 +8,7 @@ Complete the Omarchy apps in this monorepo that replace GNOME apps and services 
 
 - The root CMake project exposes 17 independent targets: Fantasi, Flowtunes, Folio, Gliff, Hype, Monologue, Omadoc, Omadisk, Omasecrets, Omacalc, Omacut, Omasnap, Omaview, Omawrite, Plain, Signed, and Omarchy SSH Passphrase.
 - The apps use Qt 6/QML as their UI foundation. The dependency inventory found no KDE components.
-- Folio is the main remaining GNOME stack dependency: it uses GIO/GVfs for remote mounts, volumes, eject, and some volume operations; it reads/writes GTK bookmarks and reads GTK's recent-items XBEL. Folio plugins also invoke `gio` directly.
+- Folio is the main remaining GNOME stack dependency: it uses GIO/GVfs for remote mounts, volume discovery/eject, app association, and some trash operations. Legacy GTK bookmarks and desktop recent-items XBEL are import-only sources; Folio's pins and recents now live in app-owned files. One plugin example in `apps/folio/docs/plugins.md` still invokes `gio` for remote transfers.
 - Non-runtime GNOME references remain: some apps override the session Qt platform theme to avoid loading the GTK plugin, and Folio's translation guide uses GNOME Files as its naming reference. Omasnap now uses Omarchy's `monospace` system-font alias. The `x-special/gnome-copied-files` clipboard format is intentionally retained for interoperability.
 - Omasecrets already imports/adopts Rosec vaults, reuses the primary vault path, and creates an encrypted backup. Interoperability with live vaults and Secret Service/portal clients is not yet verified, so it is not ready to replace the system keyring. Migration must reuse existing vaults, preserve provider separation, and never initialize an empty vault when configured Rosec data exists.
 - Gliff has a C++ client/server and text clipboard transfer. File clipboard items, hardware encoding, and server modes beyond stdio remain incomplete.
@@ -45,6 +45,7 @@ Complete the Omarchy apps in this monorepo that replace GNOME apps and services 
 - Separate mount, volume/eject, trash-on-volume, and remote access from the UI and file model behind a narrow Folio interface.
 - Migrate one flow at a time while preserving authentication prompts, file access, previews, copy/move, eject, and trash where supported.
 - Remove GIO/GVfs and `gio-2.0` from CMake and packaging only after every supported flow has equivalent verification.
+- Initial backend comparison and URI-based migration boundary: [`apps/folio/docs/backend-migration.md`](../apps/folio/docs/backend-migration.md).
 
 ### Sprint 3 — Omasecrets: Rosec adoption and compatibility
 

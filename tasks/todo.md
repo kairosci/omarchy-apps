@@ -68,8 +68,8 @@
 
 ## Sprint 2 — Folio: backend without GIO/GVfs
 
-- [ ] Compare non-GNOME backends for SFTP, SMB/WebDAV, UDisks volumes, eject, and trash.
-- [ ] Define the internal interface and supported protocol set before implementation changes.
+- [x] Compare non-GNOME backends for SFTP, SMB/WebDAV, UDisks volumes, eject, and trash; see `apps/folio/docs/backend-migration.md`.
+- [x] Define the URI-based storage boundary and migration sequence in `apps/folio/docs/backend-migration.md`.
 - [ ] Migrate and verify each flow while preserving supported behavior.
 - [ ] Remove GIO/GVfs from Folio only when no required source or flow depends on it.
 

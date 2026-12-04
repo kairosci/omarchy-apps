@@ -11,6 +11,10 @@ Files (`folio`) is Omarchy's file manager. It's one quiet window that follows yo
 - **Split** the window in two with Ctrl+Alt+N to move things between folders.
 - **Plugins** add sidebar sections, Share entries and views; Tailscale, Dropbox and LocalSend are plugins too. [docs/plugins.md](docs/plugins.md) shows how to write one.
 
+## Folio data
+
+Folio keeps pinned folders in `$XDG_CONFIG_HOME/folio/bookmarks.json` and its recent files in `$XDG_DATA_HOME/folio/recently-used.xbel` (defaulting to `~/.config` and `~/.local/share`). On first use, existing GTK bookmarks and desktop recent files are imported; the original files remain untouched. After import, pins and recent files opened through Folio are stored in Folio's files, so later changes made by GTK apps do not overwrite Folio's data. Recents currently keeps up to 200 available local files; a dedicated clear-history action is not available yet.
+
 | Columns | Preview |
 | --- | --- |
 | ![The column view, four folders deep](docs/columns.png) | ![A photo in the preview window](docs/preview.png) |
