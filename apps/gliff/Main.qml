@@ -11,7 +11,16 @@ ApplicationWindow {
     minimumHeight: 360
     visible: true
     title: "Gliff"
-    color: "#151515"
+    SystemPalette {
+        id: systemPalette
+        colorGroup: window.active ? SystemPalette.Active : SystemPalette.Inactive
+    }
+
+    Material.theme: Material.System
+    Material.background: systemPalette.window
+    Material.foreground: systemPalette.windowText
+    Material.accent: systemPalette.highlight
+    color: systemPalette.window
 
     property bool headless: initialHeadless
     property string outputName: initialOutput
@@ -24,6 +33,7 @@ ApplicationWindow {
     }
 
     header: ToolBar {
+        Material.background: systemPalette.window
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 12
@@ -166,7 +176,7 @@ ApplicationWindow {
         Rectangle {
             Layout.fillWidth: true
             height: 32
-            color: "#202020"
+            color: systemPalette.window
             Label {
                 anchors.fill: parent
                 anchors.leftMargin: 12

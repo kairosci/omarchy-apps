@@ -84,7 +84,7 @@
 ## Sprint 4 — Gliff
 
 - [ ] Implement end-to-end file clipboard transfer, including abort, bounds, and backpressure.
-- [ ] Add hardware encoding with software fallback.
+- [x] Add VA-API H.264 hardware encoding with OpenH264 software fallback.
 - [ ] Evaluate/implement non-stdio server transports against explicit product needs.
 - [ ] Verify round trips, failures, builds, and a local client/server session.
 

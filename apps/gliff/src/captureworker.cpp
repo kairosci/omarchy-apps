@@ -1,8 +1,10 @@
 #include "captureworker.h"
 
+#include "hardwareencoder.h"
 #include "outputcapture.h"
 
 #include <QMetaType>
+#include <QDebug>
 
 #include <cstdint>
 #include <exception>
@@ -41,7 +43,16 @@ void CaptureWorker::run() {
   quint64 frameId = 0;
   std::unique_ptr<OutputCapture> capture;
   try {
-    SoftwareEncoder encoder(m_settings, m_chroma);
+    std::unique_ptr<HardwareEncoder> hardwareEncoder;
+    std::unique_ptr<SoftwareEncoder> softwareEncoder;
+    try {
+      hardwareEncoder = std::make_unique<HardwareEncoder>(m_settings, m_chroma);
+      qInfo("Gliff capture is using VA-API H.264 encoding");
+    } catch (const std::exception& error) {
+      qWarning("Gliff VA-API encoder unavailable (%s); using OpenH264 software encoding",
+               error.what());
+      softwareEncoder = std::make_unique<SoftwareEncoder>(m_settings, m_chroma);
+    }
     capture = std::make_unique<OutputCapture>(m_outputName);
     {
       std::lock_guard lock(m_captureMutex);
@@ -67,7 +78,20 @@ void CaptureWorker::run() {
           pixels, static_cast<std::size_t>(image.pixels.size()));
       const bool forceKeyframe =
           m_keyframeRequested.exchange(false, std::memory_order_acq_rel);
-      auto encoded = encoder.encode(bgra, image.stride, forceKeyframe);
+      EncodedVideoFrame encoded;
+      if (hardwareEncoder) {
+        try {
+          encoded = hardwareEncoder->encode(bgra, image.stride, forceKeyframe);
+        } catch (const std::exception& error) {
+          qWarning("Gliff VA-API encoding failed (%s); switching to OpenH264",
+                   error.what());
+          hardwareEncoder.reset();
+          softwareEncoder = std::make_unique<SoftwareEncoder>(m_settings, m_chroma);
+          encoded = softwareEncoder->encode(bgra, image.stride, true);
+        }
+      } else {
+        encoded = softwareEncoder->encode(bgra, image.stride, forceKeyframe);
+      }
       if (encoded.mainStream.isEmpty()) {
         continue;
       }
