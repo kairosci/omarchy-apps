@@ -119,6 +119,10 @@ class StdioServer final : public QObject {
                                              static_cast<float>(scale)};
                 stopCapture();
               });
+      connect(m_session.get(), &ServerSession::keyframeRequested, this,
+              [this] {
+                if (m_worker) m_worker->requestKeyframe();
+              });
 
       const OutputInfo output{outputName, monitor.width, monitor.height, 1000};
       if (!m_handshake.acknowledge(SessionInfo{true, outputName}, {output})) return;

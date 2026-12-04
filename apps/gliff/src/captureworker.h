@@ -22,6 +22,7 @@ class CaptureWorker final : public QObject {
 
   // Safe from another thread; wakes an idle Wayland capture immediately.
   void requestStop() noexcept;
+  void requestKeyframe() noexcept;
 
  public slots:
   void run();
@@ -37,6 +38,7 @@ class CaptureWorker final : public QObject {
   SoftwareEncoderSettings m_settings;
   ChromaMode m_chroma;
   std::atomic_bool m_stopRequested = false;
+  std::atomic_bool m_keyframeRequested = false;
   std::mutex m_captureMutex;
   OutputCapture* m_capture = nullptr;
 };
