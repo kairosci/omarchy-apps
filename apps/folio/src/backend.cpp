@@ -615,6 +615,16 @@ void Backend::dismissMessage() {
     setMessage({});
 }
 
+void Backend::clearRecents() {
+    if (!FolderModel::clearRecent()) {
+        setMessage(tr("Couldn't clear Recents."));
+        return;
+    }
+    setMessage({});
+    if (path() == FolderModel::recentPath())
+        m_folder.reload();
+}
+
 QString Backend::takeSelection() {
     const QString name = m_pendingSelection;
     m_pendingSelection.clear();

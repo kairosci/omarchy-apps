@@ -175,6 +175,8 @@ public:
     static QString recentFile();
     // Record a file Folio successfully opened, in the app-owned Recents list.
     static bool recordRecent(const QString &path);
+    // Clear only Folio's own list, leaving the shared desktop history intact.
+    static bool clearRecent(const QString &path = {});
     static QVector<Entry> listRecent(const QString &xbel, bool showHidden, int limit = 200,
                                      const std::function<bool()> &stop = {});
     // A plugin's view: plugin:<id>, listing `items` in the plugin's order,

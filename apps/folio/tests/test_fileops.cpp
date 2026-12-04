@@ -1662,6 +1662,33 @@ private slots:
         QVERIFY(FolderModel::listRecent(dir.filePath("recently-used.xbel"), false, 200, [&] { return ++checks > 3; }).size() == 1);
     }
 
+    void clearingRecentsLeavesDesktopHistoryUntouched()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString dataHome = dir.filePath("data");
+        QVERIFY(QDir().mkpath(dataHome));
+        const QString existingFile = dir.filePath("kept.txt");
+        write(existingFile, "kept");
+        const QString desktopHistory = dataHome + "/recently-used.xbel";
+        const QByteArray desktopContents =
+            "<?xml version=\"1.0\"?><xbel version=\"1.0\"><bookmark href=\""
+            + QUrl::fromLocalFile(existingFile).toEncoded()
+            + "\" modified=\"2026-03-02T00:00:00Z\"/></xbel>";
+        write(desktopHistory, desktopContents);
+        const auto dataHomeGuard = dataHomeAt(dataHome);
+
+        const auto imported = FolderModel::listRecent(FolderModel::recentFile(), false);
+        QCOMPARE(imported.size(), 1);
+        QCOMPARE(imported.first().path, existingFile);
+        QVERIFY(FolderModel::clearRecent());
+        QCOMPARE(FolderModel::listRecent(FolderModel::recentFile(), false).size(), 0);
+        QVERIFY(QFileInfo::exists(FolderModel::recentFile()));
+        QFile desktopFile(desktopHistory);
+        QVERIFY(desktopFile.open(QIODevice::ReadOnly));
+        QCOMPARE(desktopFile.readAll(), desktopContents);
+    }
+
     void trashListsEveryDrivesTrash()
     {
         // Another drive's trash is listed and searched with the home one's,

@@ -98,6 +98,7 @@ public:
     Q_INVOKABLE void perform(const QString &plugin, const QString &action, const QStringList &paths,
                              const QString &target = {});
     Q_INVOKABLE void dismissMessage();
+    Q_INVOKABLE void clearRecents();
     Q_INVOKABLE void showMessage(const QString &message) { setMessage(message); }
     // Good news that needs no answer ("Link copied"): shown for a few
     // seconds in the accent, unlike problems, which wait to be dismissed.

@@ -114,11 +114,16 @@ Rectangle {
     readonly property var keyedPlace: !activeFocus ? null
                                     : cursor < pinnedAt ? homeRows.itemAt(cursor)
                                     : cursor < viewsAt ? pinRows.itemAt(cursor - pinnedAt) : null
+    readonly property var keyedView: activeFocus && cursor >= viewsAt && cursor < devicesAt
+                                    ? viewRows.itemAt(cursor - viewsAt)
+                                    : null
     function menuKey(event) {
         return ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.AltModifier))
             || event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
     }
-    Keys.onShortcutOverride: (event) => event.accepted = menuKey(event) && (keyedDrive !== null || keyedPlace !== null)
+    Keys.onShortcutOverride: (event) => event.accepted = menuKey(event) &&
+        (keyedDrive !== null || keyedPlace !== null ||
+         (keyedView !== null && keyedView.modelData.icon === "recent"))
     // Return has its own handler, which Keys calls before this one.
     Keys.onPressed: (event) => event.accepted = openDriveMenu(event)
     function showPlaceMenu(row, isPinned, near, at, openedWithShift) {
@@ -137,9 +142,16 @@ Rectangle {
         else if (keyedPlace)
             showPlaceMenu(keyedPlace.modelData, cursor >= pinnedAt, keyedPlace, null,
                           event.key === Qt.Key_F10 && !!(event.modifiers & Qt.ShiftModifier))
+        else if (keyedView && keyedView.modelData.icon === "recent")
+            showRecentMenu(keyedView, null, event.key === Qt.Key_F10 && !!(event.modifiers & Qt.ShiftModifier))
         else
             return false
         return true
+    }
+    function showRecentMenu(near, at, openedWithShift) {
+        recentMenuLoader.active = true
+        recentMenuLoader.item.show(near, at,
+                                   openedWithShift === true)
     }
 
     Loader {
@@ -153,6 +165,17 @@ Rectangle {
         function onRenameRequested(path) { if (sidebar.pane) sidebar.pane.renameFolder(path) }
         function onDeleteRequested(path) { if (sidebar.pane) sidebar.pane.confirmDelete([path]) }
         function onTrashRequested(path) { sidebar.targetFileOps.trash([path]) }
+    }
+
+    Loader {
+        id: recentMenuLoader
+        active: false
+        visible: false
+        source: "RecentMenu.qml"
+    }
+    Connections {
+        target: recentMenuLoader.item
+        function onClearRequested() { sidebar.target.clearRecents() }
     }
 
     Loader {
@@ -456,8 +479,10 @@ Rectangle {
             // Views: lists that aren't a folder of their own.
             SectionLabel { text: qsTr("Views") }
             Repeater {
+                id: viewRows
                 model: places.views
                 PlaceRow {
+                    id: viewRow
                     required property var modelData
                     required property int index
                     rowIndex: sidebar.viewsAt + index
@@ -466,6 +491,13 @@ Rectangle {
                     glyph: modelData.icon
                     active: sidebar.activePath === modelData.path
                     onClicked: sidebar.go(modelData.path)
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: (point) => {
+                            if (viewRow.modelData.icon === "recent")
+                                sidebar.showRecentMenu(viewRow, point.scenePosition, false)
+                        }
+                    }
                 }
             }
 

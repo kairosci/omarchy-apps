@@ -1349,6 +1349,33 @@ bool FolderModel::recordRecent(const QString &path) {
     return file.commit();
 }
 
+bool FolderModel::clearRecent(const QString &path) {
+    const QString filePath = path.isEmpty() ? recentFile() : path;
+    QDir().mkpath(QFileInfo(filePath).absolutePath());
+    QLockFile lock(filePath + ".lock");
+    lock.setStaleLockTime(30000);
+    if (!lock.tryLock(1000))
+        return false;
+
+    // Keep an empty Folio-owned file as the migration marker. Removing it
+    // would cause the shared desktop history to be imported again.
+    QSaveFile file(filePath);
+    file.setDirectWriteFallback(false);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    QXmlStreamWriter xml(&file);
+    xml.setAutoFormatting(true);
+    xml.writeStartDocument();
+    xml.writeStartElement(QStringLiteral("xbel"));
+    xml.writeAttribute(QStringLiteral("version"), QStringLiteral("1.0"));
+    xml.writeEndElement();
+    xml.writeEndDocument();
+    if (xml.hasError() || !file.commit())
+        return false;
+    recentListings().clear();
+    return true;
+}
+
 void FolderModel::summarize(Entry &entry, bool showHidden) {
     entry.itemCount = -1;
     entry.peek.clear();
