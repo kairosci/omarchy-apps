@@ -78,9 +78,9 @@
 
 ## Sprint 3 — Omasecrets
 
-- [ ] Verify Rosec v2/v3/v4 fixtures and multi-provider import without partial writes.
-- [ ] Verify adoption of the existing vault path, encrypted backup, and restore procedure.
-- [ ] Verify configured Rosec vaults prevent empty-vault initialization.
+- [x] Add registered D-Bus integration tests using synthetic Rosec v2/v3/v4 fixtures; verify multi-provider import, same-path adoption, encrypted backup bytes, and no partial writes on corrupt secondary input.
+- [ ] Verify wrong-password handling and the backup restore procedure; real user vaults remain untouched until dedicated test fixtures exist.
+- [x] Verify `$XDG_CONFIG_HOME/rosec/config.toml` discovery and that configured Rosec vaults prevent empty-vault initialization.
 - [ ] Exercise Secret Service and XDG portal clients in an isolated session.
 - [ ] Document criteria and limitations before proposing system-keyring replacement.
 
