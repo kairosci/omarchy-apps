@@ -5,7 +5,7 @@
 - [x] Inventory targets, dependencies, and documented gaps in `tasks/plan.md`.
 - [x] Distinguish GNOME/KDE dependencies from shared desktop protocols and formats.
 - [x] Publish the plan and roadmap in the README.
-- [x] Define the Omarchy visual style in `docs/app-style.md`; align Omasnap, Hype, Gliff, and Omasecrets with active Omarchy palette and font settings. Gliff follows the active `colors.toml` and watches for palette changes.
+- [x] Define the Omarchy visual style in `docs/app-style.md`; align Omasnap, Hype, Gliff, Omawrite, and Omasecrets with active Omarchy palette and font settings. Gliff follows the active `colors.toml` and watches for palette changes.
 
 ## Sprint 1 — Folio: app-owned bookmarks and recent items
 
