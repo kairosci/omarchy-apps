@@ -33,7 +33,7 @@ The repository-wide plan for replacing GNOME application dependencies while keep
 
 The 17-target dependency, integration, and package-recipe inventory is in [`docs/dependency-matrix.md`](docs/dependency-matrix.md). Package recipes are currently maintained outside this source repository; their presence does not imply they package the C++ targets here.
 
-New and migrated app UI follows Omarchy's active `colors.toml` palette and configured system font. GUI entry points select Qt's generic platform theme so Omarchy's session GTK theme is not initialized; each app supplies its own Omarchy styling. Gliff reads palette changes live and uses the configured `monospace` alias. See [`docs/app-style.md`](docs/app-style.md) for the shared visual rules and upstream references.
+New and migrated app UI follows Omarchy's active `colors.toml` palette and configured system font. GUI entry points select Qt's generic platform theme so Omarchy's session GTK theme is not initialized; each app supplies its own Omarchy styling. Gliff reads palette changes live and uses the configured `monospace` alias. See [`STYLE.md`](STYLE.md) for the shared visual rules and upstream references.
 
 ## Build one app
 
