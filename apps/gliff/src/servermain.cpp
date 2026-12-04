@@ -350,6 +350,7 @@ class StdioServer final : public QObject {
 }  // namespace
 
 int main(int argc, char* argv[]) {
+  qputenv("QT_QPA_PLATFORMTHEME", "generic");
   QGuiApplication app(argc, argv);
   QGuiApplication::setApplicationName(QStringLiteral("gliff-server"));
   QGuiApplication::setApplicationVersion(QStringLiteral("0.1.0"));

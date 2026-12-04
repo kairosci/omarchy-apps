@@ -28,10 +28,9 @@ int main(int argc, char *argv[]) {
                          first == "--version" || first == "-v";
     if (command) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
-        // Qt's GTK platform theme opens a display of its own.
-        qputenv("QT_QPA_PLATFORMTHEME", "generic");
     }
 
+    qputenv("QT_QPA_PLATFORMTHEME", "generic");
     QGuiApplication app(argc, argv);
     app.setApplicationName("signed");
     app.setOrganizationName("signed");

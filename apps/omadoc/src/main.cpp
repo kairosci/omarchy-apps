@@ -19,6 +19,7 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    qputenv("QT_QPA_PLATFORMTHEME", "generic");
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("omadoc"));
     app.setDesktopFileName(QStringLiteral("omadoc"));

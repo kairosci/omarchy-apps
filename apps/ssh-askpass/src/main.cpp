@@ -13,6 +13,7 @@
 int main(int argc, char* argv[]) {
   if (sodium_init() < 0) return 1;
 
+  qputenv("QT_QPA_PLATFORMTHEME", "generic");
   QGuiApplication app(argc, argv);
   app.setApplicationName(QStringLiteral("omarchy-ssh-askpass"));
   app.setApplicationVersion(QStringLiteral("0.1.0"));

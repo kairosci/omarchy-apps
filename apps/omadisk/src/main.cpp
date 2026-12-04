@@ -16,6 +16,7 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    qputenv("QT_QPA_PLATFORMTHEME", "generic");
     QGuiApplication app(argc, argv);
     app.setApplicationName("omadisk");
     app.setApplicationVersion("0.1.0");

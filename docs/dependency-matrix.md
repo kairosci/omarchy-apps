@@ -35,6 +35,10 @@ ships this monorepo's C++ source.
 - D-Bus, Secret Service, XDG Desktop Portal, UDisks2, and clipboard MIME types
   are interoperability interfaces. Their use is tracked separately from
   GNOME application and library dependencies.
+- Each GUI application entry point selects Qt's `generic` platform theme
+  before constructing its application object. Offscreen startup checks for
+  Omacalc, Gliff, Folio, and Omawrite, with the session theme forced to `gtk3`,
+  confirmed that those apps did not load Qt's GTK platform-theme plugin.
 - The adjacent package tree has recipes for 13 target names. Four targets have
   no matching recipe there. The Gliff recipe is demonstrably for a different
   implementation; the other recipes still need a source and dependency sync

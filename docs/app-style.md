@@ -16,6 +16,10 @@ or a generic desktop style.
 - Apps with custom-painted chrome should watch the active theme files and
   refresh when Omarchy changes themes. Apps using Omarchy's Qt platform theme
   should use the provided palette rather than reimplementing it.
+- Omarchy exports `QT_QPA_PLATFORMTHEME=gtk3` for the desktop session. Apps
+  that own their Omarchy palette and controls should set Qt's `generic`
+  platform theme before constructing `QGuiApplication` or `QApplication`, so
+  their UI does not initialize GTK just to obtain a platform palette.
 - Qt Quick apps that provide their own Material palette should read the active
   Omarchy `colors.toml`, watch for theme switches, and bind Material's
   background, foreground, accent, and light/dark mode to that palette. Gliff's

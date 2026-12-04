@@ -64,7 +64,7 @@ Complete the Omarchy apps in this monorepo that replace GNOME apps and services 
 ### Sprint 5 — All-app audit and release readiness
 
 - Record replacement target, build/runtime dependencies, compositor/portal integrations, and package-recipe status for all 17 targets in [`docs/dependency-matrix.md`](../docs/dependency-matrix.md); verify each external package's source and dependencies.
-- Remove nonessential GNOME branding/assets and GNOME-oriented product references; verify the Qt platform theme and runtime GTK loading.
+- Audit nonessential GNOME branding/assets and GNOME-oriented product references. GUI apps now select Qt's generic platform theme; four representative runtime checks confirmed that Qt did not load the GTK platform-theme plugin. Complete the remaining all-app metadata and asset audit.
 - Remove GNOME dependencies other than intentional interoperability formats and explicit legacy-data import; verify no KDE app or dependency was introduced.
 - Align README, package descriptions, desktop entries, and Omarchy requirements with actual behavior.
 - Build and verify installation for every target; publish a feature-parity matrix and explicit remaining limitations.

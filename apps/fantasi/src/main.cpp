@@ -30,6 +30,7 @@ int main(int argc, char *argv[]) {
     // effects, which Wayland doesn't, and without it no tooltip ever shows.
     qputenv("QT_QUICK_CONTROLS_HOVER_ENABLED", "1");
 
+    qputenv("QT_QPA_PLATFORMTHEME", "generic");
     QGuiApplication app(argc, argv);
     app.setApplicationName("fantasi");
     // Settings (the model used last) live in ~/.config/fantasi/.

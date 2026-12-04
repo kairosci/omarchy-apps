@@ -31,6 +31,7 @@ int main(int argc, char *argv[]) {
     if (headless)
         qputenv("QT_QPA_PLATFORM", "offscreen");
 
+    qputenv("QT_QPA_PLATFORMTHEME", "generic");
     QGuiApplication app(argc, argv);
     app.setApplicationName("plain");
     app.setApplicationVersion(PLAIN_VERSION);
