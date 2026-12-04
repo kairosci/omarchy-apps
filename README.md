@@ -31,6 +31,8 @@ The imported projects retain their upstream Git histories and license files. Eac
 
 The repository-wide plan for replacing GNOME application dependencies while keeping the Omarchy apps independent of both GNOME and KDE is tracked in [`tasks/plan.md`](tasks/plan.md). The current dependency inventory and the next executable sprint are in [`tasks/todo.md`](tasks/todo.md).
 
+The 17-target dependency, integration, and package-recipe inventory is in [`docs/dependency-matrix.md`](docs/dependency-matrix.md). Package recipes are currently maintained outside this source repository; their presence does not imply they package the C++ targets here.
+
 New and migrated app UI follows Omarchy's active `colors.toml` palette and configured system font. Gliff reads palette changes live and uses the configured `monospace` alias. See [`docs/app-style.md`](docs/app-style.md) for the shared visual rules and upstream references.
 
 ## Build one app

@@ -90,7 +90,7 @@
 
 ## Sprint 5 — Monorepo closeout (17 apps)
 
-- [ ] Build a target × dependencies × integrations × package-status matrix.
+- [x] Build a target × dependencies × integrations × package-status matrix in `docs/dependency-matrix.md`; package recipe presence is separated from source-package verification.
 - [ ] Remove unnecessary GNOME branding/assets (Adwaita Sans, GNOME Files translation guidance) and verify Qt theme loading.
 - [ ] Classify intentional interoperability formats (clipboard) and explicit legacy imports (GNOME Keyring) separately from runtime dependencies.
 - [ ] Audit GNOME/KDE dependencies and metadata across all 17 targets.
