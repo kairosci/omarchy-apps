@@ -86,7 +86,8 @@
 
 ## Sprint 4 — Gliff
 
-- [ ] Implement end-to-end file clipboard transfer, including abort, bounds, and backpressure.
+- [x] Implement local file and directory clipboard offers and receive staging on both Gliff client and server; enforce manifest limits, exact advertised file sizes, cancellation, and acknowledgement backpressure.
+- [ ] Run a local desktop-to-remote-desktop clipboard smoke test, including directory trees and interrupted transfers.
 - [x] Add VA-API H.264 hardware encoding with OpenH264 software fallback.
 - [ ] Evaluate/implement non-stdio server transports against explicit product needs.
 - [ ] Verify round trips, failures, builds, and a local client/server session.

@@ -4,11 +4,14 @@
 #include "softwaredecoder.h"
 #include "sshprocess.h"
 #include "clipboardtransfers.h"
+#include "clipboardfiles.h"
 
 #include <QObject>
 #include <QElapsedTimer>
 #include <QBuffer>
+#include <QFile>
 #include <QPointer>
+#include <QTemporaryDir>
 
 #include <memory>
 #include <optional>
@@ -59,6 +62,7 @@ class ClientConnection final : public QObject {
   [[nodiscard]] bool serveClipboard(quint32 id, QIODevice* source);
   void cancelClipboard(quint32 id);
   void setClipboardText(QString text);
+  void setClipboardContent(QString text, QList<QUrl> urls);
 
  signals:
   void connected(gliff::ServerHelloAck session);
@@ -70,6 +74,7 @@ class ClientConnection final : public QObject {
   void clipboardMessageReceived(gliff::ClipboardMessage message);
   void clipboardPayloadReceived(QByteArray bytes, quint32 payloadBytesRemaining);
   void clipboardTextReceived(QString text);
+  void clipboardFilesReceived(QString root, QStringList roots);
   void statusChanged(QString status);
   void failed(QString message);
   void disconnected();
@@ -80,6 +85,9 @@ class ClientConnection final : public QObject {
   void receivePayload(QByteArray bytes, quint32 payloadBytesRemaining);
   void decodePendingFrame();
   void publishClipboardText();
+  void publishClipboardFiles(const QList<QUrl>& urls);
+  void fetchClipboardFiles(const ClipboardOfferInfo& offer);
+  void discardRemoteClipboardFiles();
   [[nodiscard]] bool send(const ProtocolMessage& message);
   void fail(QString message);
 
@@ -87,8 +95,13 @@ class ClientConnection final : public QObject {
   std::unique_ptr<FramedConnection> m_transport;
   std::unique_ptr<SoftwareDecoder> m_decoder;
   std::unique_ptr<ClipboardTransfers> m_clipboardTransfers;
-  std::unordered_map<quint32, std::unique_ptr<QBuffer>> m_clipboardSources;
-  std::unordered_map<quint32, std::unique_ptr<QBuffer>> m_clipboardSinks;
+  std::unordered_map<quint32, std::unique_ptr<QIODevice>> m_clipboardSources;
+  std::unordered_map<quint32, std::unique_ptr<QIODevice>> m_clipboardSinks;
+  std::unordered_map<quint32, QString> m_clipboardFileSinkPaths;
+  std::unique_ptr<QTemporaryDir> m_remoteClipboardDirectory;
+  QStringList m_remoteClipboardRoots;
+  ClipboardFileManifest m_localClipboardFiles;
+  quint32 m_remoteClipboardFilesRemaining = 0;
   std::optional<StreamConfig> m_stream;
   std::optional<VideoFrameInfo> m_pendingFrame;
   std::optional<CursorShapeInfo> m_pendingCursorShape;
@@ -96,6 +109,7 @@ class ClientConnection final : public QObject {
   QElapsedTimer m_clock;
   QString m_keymap;
   QString m_clipboardText;
+  QList<QUrl> m_localClipboardUrls;
   quint32 m_clipboardSerial = 0;
   bool m_gotHello = false;
   bool m_headless = false;

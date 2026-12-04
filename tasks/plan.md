@@ -11,7 +11,7 @@ Complete the Omarchy apps in this monorepo that replace GNOME apps and services 
 - Folio is the main remaining GNOME stack dependency: it uses GIO/GVfs for remote mounts, app association, and some trash operations; UDisks2 over QtDBus handles volume discovery/eject. Legacy GTK bookmarks and desktop recent-items XBEL are import-only sources; Folio's pins and recents now live in app-owned files. One plugin example in `apps/folio/docs/plugins.md` still invokes `gio` for remote transfers.
 - Non-runtime GNOME references remain: some apps override the session Qt platform theme to avoid loading the GTK plugin, and Folio's translation guide uses GNOME Files as its naming reference. Omasnap now uses Omarchy's `monospace` system-font alias. The `x-special/gnome-copied-files` clipboard format is intentionally retained for interoperability.
 - Omasecrets already imports/adopts Rosec vaults, reuses the primary vault path, and creates an encrypted backup. Interoperability with live vaults and Secret Service/portal clients is not yet verified, so it is not ready to replace the system keyring. Migration must reuse existing vaults, preserve provider separation, and never initialize an empty vault when configured Rosec data exists.
-- Gliff has a C++ client/server and text clipboard transfer. VA-API H.264 encoding with OpenH264 fallback is implemented; file clipboard integration and server modes beyond stdio remain incomplete.
+- Gliff has a C++ client/server and chunked text and file clipboard transfer. File offers preserve directories and empty folders, reject symlinks/non-local URLs, stage downloads privately, and enforce count/path/size limits with cancellation and backpressure. VA-API H.264 encoding with OpenH264 fallback is implemented; a local desktop-to-remote-desktop clipboard session and server modes beyond stdio remain unverified/incomplete.
 - The README does not yet provide a migration process or per-app status beyond Omasecrets and Gliff.
 
 ## Migration rules
@@ -58,6 +58,7 @@ Complete the Omarchy apps in this monorepo that replace GNOME apps and services 
 
 - Complete file clipboard transfer end-to-end, including bounds, cancellation, and backpressure on both client and server.
 - Add VA-API H.264 encoding with an OpenH264 fallback. Build validation and a local VA-API smoke encode pass; a Gliff capture session still needs end-to-end verification.
+- Implementation and supported clipboard limits: [`docs/gliff-clipboard.md`](../docs/gliff-clipboard.md).
 - Specify and implement non-stdio server modes only where the product needs them; keep SSH/stdio supported.
 - Acceptance: protocol round trips, interrupted transfers, size limits, builds, and a local client/server session.
 

@@ -3,7 +3,12 @@
 #include "framedconnection.h"
 #include "keymap.h"
 
+#include <QDir>
+#include <QFileInfo>
+#include <QSet>
+#include <QUrl>
 #include <QTimer>
+#include <QTemporaryDir>
 
 #include <algorithm>
 #include <cmath>
@@ -22,12 +27,20 @@ ClientConnection::ClientConnection(QObject* parent) : QObject(parent) {
   qRegisterMetaType<ClipboardMessage>();
 }
 
-ClientConnection::~ClientConnection() { close(); }
+ClientConnection::~ClientConnection() {
+  close();
+  if (!m_clipboardFileSinkPaths.empty()) discardRemoteClipboardFiles();
+}
 
 bool ClientConnection::connectToHost(ClientConnectionOptions options) {
   if (m_process && m_process->state() != QProcess::NotRunning) return false;
   if (options.headless && !options.output.isEmpty()) return false;
   if (options.maxWidth < 320 || options.maxHeight < 240) return false;
+  if (m_clipboardTransfers) m_clipboardTransfers->abortAll();
+  discardRemoteClipboardFiles();
+  m_clipboardSources.clear();
+  m_clipboardSinks.clear();
+  m_clipboardFileSinkPaths.clear();
   options.maxWidth = std::min(options.maxWidth, 1920U) & ~1U;
   options.maxHeight = std::min(options.maxHeight, 1080U) & ~1U;
   if (options.keymap.isEmpty()) options.keymap = KeyState::defaultUs().text();
@@ -79,15 +92,26 @@ bool ClientConnection::connectToHost(ClientConnectionOptions options) {
           });
   connect(m_clipboardTransfers.get(), &ClipboardTransfers::requestReceived, this,
           [this](const ClipboardRequestInfo& request) {
-            if (request.item.type != ClipboardItem::Type::Mime ||
-                (request.item.mime != QStringLiteral("text/plain;charset=utf-8") &&
-                 request.item.mime != QStringLiteral("text/plain"))) {
-              m_clipboardTransfers->cancel(request.id);
-              return;
+            std::unique_ptr<QIODevice> source;
+            if (request.item.type == ClipboardItem::Type::Mime &&
+                (request.item.mime == QStringLiteral("text/plain;charset=utf-8") ||
+                 request.item.mime == QStringLiteral("text/plain"))) {
+              auto textSource = std::make_unique<QBuffer>();
+              textSource->setData(m_clipboardText.toUtf8());
+              source = std::move(textSource);
+            } else if (request.item.type == ClipboardItem::Type::File &&
+                       request.item.fileIndex <
+                           static_cast<quint32>(m_localClipboardFiles.sourcePaths.size())) {
+              const QString path = m_localClipboardFiles.sourcePaths.at(
+                  static_cast<qsizetype>(request.item.fileIndex));
+              if (!path.isEmpty()) {
+                const QFileInfo info(path);
+                if (info.exists() && info.isFile() && !info.isSymLink()) {
+                  source = std::make_unique<QFile>(path);
+                }
+              }
             }
-            auto source = std::make_unique<QBuffer>();
-            source->setData(m_clipboardText.toUtf8());
-            if (!source->open(QIODevice::ReadOnly)) {
+            if (!source || !source->open(QIODevice::ReadOnly)) {
               m_clipboardTransfers->cancel(request.id);
               return;
             }
@@ -99,31 +123,60 @@ bool ClientConnection::connectToHost(ClientConnectionOptions options) {
           });
   connect(m_clipboardTransfers.get(), &ClipboardTransfers::remoteOfferChanged,
           this, [this](const ClipboardOfferInfo& offer) {
-            if (!offer.mimeTypes.contains(QStringLiteral("text/plain;charset=utf-8")) &&
-                !offer.mimeTypes.contains(QStringLiteral("text/plain"))) {
-              return;
+            if (offer.files.isEmpty()) discardRemoteClipboardFiles();
+            if (offer.mimeTypes.contains(QStringLiteral("text/plain;charset=utf-8")) ||
+                offer.mimeTypes.contains(QStringLiteral("text/plain"))) {
+              auto sink = std::make_unique<QBuffer>();
+              if (sink->open(QIODevice::ReadWrite)) {
+                auto* sinkDevice = sink.get();
+                const QString mime = offer.mimeTypes.contains(
+                                         QStringLiteral("text/plain;charset=utf-8"))
+                                         ? QStringLiteral("text/plain;charset=utf-8")
+                                         : QStringLiteral("text/plain");
+                const quint32 id = m_clipboardTransfers->fetch(
+                    ClipboardItem{ClipboardItem::Type::Mime, mime, 0}, sinkDevice);
+                if (id != 0) m_clipboardSinks.emplace(id, std::move(sink));
+              }
             }
-            auto sink = std::make_unique<QBuffer>();
-            if (!sink->open(QIODevice::ReadWrite)) return;
-            auto* sinkDevice = sink.get();
-            const QString mime = offer.mimeTypes.contains(
-                                     QStringLiteral("text/plain;charset=utf-8"))
-                                     ? QStringLiteral("text/plain;charset=utf-8")
-                                     : QStringLiteral("text/plain");
-            const quint32 id = m_clipboardTransfers->fetch(
-                ClipboardItem{ClipboardItem::Type::Mime, mime, 0}, sinkDevice);
-            if (id != 0) m_clipboardSinks.emplace(id, std::move(sink));
+            if (!offer.files.isEmpty()) fetchClipboardFiles(offer);
           });
   connect(this, &ClientConnection::connected, this,
-          [this](const ServerHelloAck&) { publishClipboardText(); });
+          [this](const ServerHelloAck&) {
+            if (!m_localClipboardFiles.files.isEmpty()) {
+              publishClipboardFiles(m_localClipboardUrls);
+            } else {
+              publishClipboardText();
+            }
+          });
   connect(m_clipboardTransfers.get(), &ClipboardTransfers::transferFinished,
           this, [this](quint32 id, bool success, const QString&) {
             m_clipboardSources.erase(id);
             const auto sink = m_clipboardSinks.find(id);
             if (sink == m_clipboardSinks.end()) return;
+            if (m_clipboardFileSinkPaths.contains(id)) {
+              const QString filePath = m_clipboardFileSinkPaths.at(id);
+              m_clipboardSinks.erase(sink);
+              m_clipboardFileSinkPaths.erase(id);
+              if (!success || !m_remoteClipboardDirectory ||
+                  !QFile::setPermissions(filePath,
+                      QFile::ReadOwner | QFile::WriteOwner)) {
+                discardRemoteClipboardFiles();
+                return;
+              }
+              if (m_remoteClipboardFilesRemaining > 0) --m_remoteClipboardFilesRemaining;
+              if (m_remoteClipboardFilesRemaining == 0) {
+                emit clipboardFilesReceived(m_remoteClipboardDirectory->path(),
+                                            m_remoteClipboardRoots);
+                m_remoteClipboardDirectory->setAutoRemove(false);
+                m_remoteClipboardDirectory.reset();
+                m_remoteClipboardRoots.clear();
+              }
+              return;
+            }
             if (success) {
-              const QByteArray bytes = sink->second->data();
-              emit clipboardTextReceived(QString::fromUtf8(bytes));
+              if (auto* buffer = qobject_cast<QBuffer*>(sink->second.get())) {
+                emit clipboardTextReceived(QString::fromUtf8(buffer->data()));
+              }
             }
             m_clipboardSinks.erase(sink);
           });
@@ -137,6 +190,8 @@ bool ClientConnection::connectToHost(ClientConnectionOptions options) {
           });
   connect(m_process.get(), &QProcess::finished, this,
           [this](int exitCode, QProcess::ExitStatus exitStatus) {
+            if (m_clipboardTransfers) m_clipboardTransfers->abortAll();
+            discardRemoteClipboardFiles();
             m_transport.reset();
             m_decoder.reset();
             m_pendingFrame.reset();
@@ -242,9 +297,32 @@ void ClientConnection::cancelClipboard(quint32 id) {
 }
 
 void ClientConnection::setClipboardText(QString text) {
-  if (text == m_clipboardText) return;
-  m_clipboardText = std::move(text);
-  publishClipboardText();
+  setClipboardContent(std::move(text), {});
+}
+
+void ClientConnection::setClipboardContent(QString text, QList<QUrl> urls) {
+  const ClipboardFileManifest files = buildClipboardFileManifest(urls);
+  if (!urls.isEmpty() && !files.isValid()) {
+    emit statusChanged(QStringLiteral("Clipboard files not shared: %1").arg(files.error));
+  }
+  const bool sameFiles = files.isValid() && files.files.size() == m_localClipboardFiles.files.size() &&
+      files.sourcePaths == m_localClipboardFiles.sourcePaths &&
+      files.roots == m_localClipboardFiles.roots &&
+      std::equal(files.files.cbegin(), files.files.cend(),
+                 m_localClipboardFiles.files.cbegin(),
+                 [](const ClipboardFile& left, const ClipboardFile& right) {
+                   return left.path == right.path && left.size == right.size &&
+                          left.directory == right.directory;
+                 });
+  if (text == m_clipboardText && sameFiles) return;
+  discardRemoteClipboardFiles();
+  m_localClipboardUrls = urls;
+  m_clipboardText = urls.isEmpty() ? std::move(text) : QString();
+  m_localClipboardFiles = files.isValid() ? files : ClipboardFileManifest{};
+  if (m_gotHello) {
+    if (!m_localClipboardFiles.files.isEmpty()) publishClipboardFiles(urls);
+    else publishClipboardText();
+  }
 }
 
 void ClientConnection::publishClipboardText() {
@@ -255,6 +333,106 @@ void ClientConnection::publishClipboardText() {
   offer.mimeTypes = {QStringLiteral("text/plain;charset=utf-8"),
                      QStringLiteral("text/plain")};
   static_cast<void>(m_clipboardTransfers->offer(offer));
+}
+
+void ClientConnection::publishClipboardFiles(const QList<QUrl>& urls) {
+  if (!m_gotHello || !m_clipboardTransfers) return;
+  m_localClipboardFiles = buildClipboardFileManifest(urls);
+  if (!m_localClipboardFiles.isValid()) {
+    m_localClipboardFiles = {};
+    publishClipboardText();
+    return;
+  }
+  ClipboardOfferInfo offer;
+  offer.serial = ++m_clipboardSerial;
+  if (offer.serial == 0) offer.serial = ++m_clipboardSerial;
+  offer.mimeTypes = {QStringLiteral("text/uri-list")};
+  offer.files = m_localClipboardFiles.files;
+  static_cast<void>(m_clipboardTransfers->offer(offer));
+}
+
+void ClientConnection::fetchClipboardFiles(const ClipboardOfferInfo& offer) {
+  if (!m_clipboardTransfers) return;
+  discardRemoteClipboardFiles();
+  m_remoteClipboardRoots.clear();
+  m_remoteClipboardDirectory = std::make_unique<QTemporaryDir>(
+      QDir::temp().filePath(QStringLiteral("gliff-clipboard-XXXXXX")));
+  if (!m_remoteClipboardDirectory->isValid()) {
+    m_remoteClipboardDirectory.reset();
+    return;
+  }
+  m_remoteClipboardDirectory->setAutoRemove(false);
+
+  QSet<QString> rootNames;
+  for (const auto& file : offer.files) {
+    const QString destination = clipboardFilePath(m_remoteClipboardDirectory->path(), file.path);
+    if (destination.isEmpty()) {
+      discardRemoteClipboardFiles();
+      return;
+    }
+    const QString rootName = file.path.section(QLatin1Char('/'), 0, 0);
+    if (!rootNames.contains(rootName)) {
+      rootNames.insert(rootName);
+      m_remoteClipboardRoots.append(rootName);
+    }
+    if (file.directory) {
+      if (!QDir().mkpath(destination)) {
+        discardRemoteClipboardFiles();
+        return;
+      }
+    } else {
+      ++m_remoteClipboardFilesRemaining;
+    }
+  }
+
+  if (m_remoteClipboardFilesRemaining == 0) {
+    emit clipboardFilesReceived(m_remoteClipboardDirectory->path(), m_remoteClipboardRoots);
+    m_remoteClipboardDirectory->setAutoRemove(false);
+    m_remoteClipboardDirectory.reset();
+    m_remoteClipboardRoots.clear();
+    return;
+  }
+  for (qsizetype index = 0; index < offer.files.size(); ++index) {
+    const auto& file = offer.files.at(index);
+    if (file.directory) continue;
+    const QString destination = clipboardFilePath(m_remoteClipboardDirectory->path(), file.path);
+    if (!QDir().mkpath(QFileInfo(destination).absolutePath())) {
+      discardRemoteClipboardFiles();
+      return;
+    }
+    auto sink = std::make_unique<QFile>(destination);
+    if (!sink->open(QIODevice::WriteOnly)) {
+      discardRemoteClipboardFiles();
+      return;
+    }
+    auto* sinkDevice = sink.get();
+    const quint32 id = m_clipboardTransfers->fetch(
+        ClipboardItem{ClipboardItem::Type::File, {}, static_cast<quint32>(index)},
+        sinkDevice);
+    if (id == 0) {
+      discardRemoteClipboardFiles();
+      return;
+    }
+    m_clipboardSinks.emplace(id, std::move(sink));
+    m_clipboardFileSinkPaths.emplace(id, destination);
+  }
+}
+
+void ClientConnection::discardRemoteClipboardFiles() {
+  QList<quint32> ids;
+  ids.reserve(static_cast<qsizetype>(m_clipboardFileSinkPaths.size()));
+  for (const auto& [id, _] : m_clipboardFileSinkPaths) ids.append(id);
+  for (const quint32 id : ids) m_clipboardSinks.erase(id);
+  m_clipboardFileSinkPaths.clear();
+  if (m_remoteClipboardDirectory) {
+    static_cast<void>(QDir(m_remoteClipboardDirectory->path()).removeRecursively());
+    m_remoteClipboardDirectory.reset();
+  }
+  m_remoteClipboardRoots.clear();
+  m_remoteClipboardFilesRemaining = 0;
+  for (const quint32 id : ids) {
+    if (m_clipboardTransfers) m_clipboardTransfers->cancel(id);
+  }
 }
 
 void ClientConnection::sendHello() {

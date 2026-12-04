@@ -43,6 +43,10 @@ bool ClipboardTransfers::offer(const ClipboardOfferInfo& offerInfo) {
   if (offerInfo.mimeTypes.size() > 256 || offerInfo.files.size() > 10'000) {
     return false;
   }
+  for (const auto& [id, _] : m_peerRequests) {
+    static_cast<void>(send(makeClipboardAbortMessage(m_outboundDirection, id)));
+  }
+  m_peerRequests.clear();
   m_localOffer = offerInfo;
   return send(makeClipboardOfferMessage(m_outboundDirection, offerInfo.serial,
                                         offerInfo.mimeTypes, offerInfo.files));
@@ -74,11 +78,16 @@ quint32 ClipboardTransfers::fetch(const ClipboardItem& item, QIODevice* sink) {
   if (request.id == 0) return 0;
   if (item.type == ClipboardItem::Type::Mime) {
     if (!m_remoteOffer->mimeTypes.contains(item.mime)) return 0;
-  } else if (item.fileIndex >= static_cast<quint32>(m_remoteOffer->files.size())) {
-    return 0;
+  } else {
+    if (item.fileIndex >= static_cast<quint32>(m_remoteOffer->files.size()) ||
+        m_remoteOffer->files.at(static_cast<qsizetype>(item.fileIndex)).directory) {
+      return 0;
+    }
   }
 
-  m_incoming.emplace(request.id, Incoming{request, sink, 0});
+  m_incoming.emplace(request.id,
+                      Incoming{request, sink,
+                               transferLimit(request, *m_remoteOffer), 0});
   if (!send(makeClipboardRequestMessage(m_outboundDirection, request.id,
                                         request.serial, request.item))) {
     finishIncoming(request.id, false, QStringLiteral("clipboard request could not be sent"));
@@ -101,14 +110,16 @@ bool ClipboardTransfers::serve(quint32 id, QIODevice* source) {
        (!m_localOffer->mimeTypes.contains(request.item.mime) ||
         transferLimit(request, *m_localOffer) == 0)) ||
       (request.item.type == ClipboardItem::Type::File &&
-       request.item.fileIndex >= static_cast<quint32>(m_localOffer->files.size()))) {
+       (request.item.fileIndex >= static_cast<quint32>(m_localOffer->files.size()) ||
+        m_localOffer->files.at(static_cast<qsizetype>(request.item.fileIndex)).directory))) {
     static_cast<void>(send(makeClipboardAbortMessage(m_outboundDirection, id)));
     m_peerRequests.erase(requestIt);
     return false;
   }
 
+  const quint64 limit = transferLimit(request, *m_localOffer);
   auto [outgoingIt, inserted] =
-      m_outgoing.emplace(id, Outgoing{request, source, 0, 0, {}, false});
+      m_outgoing.emplace(id, Outgoing{request, source, limit, 0, 0, {}, false});
   if (!inserted) return false;
   m_peerRequests.erase(requestIt);
   connect(source, &QIODevice::readyRead, this,
@@ -141,6 +152,7 @@ void ClipboardTransfers::receive(ClipboardMessage message,
     const auto incomingIt = m_incoming.find(data->id);
     if (incomingIt == m_incoming.end() || m_pendingData ||
         data->dataLength != payloadLength || data->dataLength > kClipboardChunk ||
+        (data->dataLength == 0 && !data->done) ||
         data->offset != incomingIt->second.received) {
       protocolFailure(data->id, QStringLiteral("invalid clipboard data chunk"));
       return;
@@ -208,11 +220,14 @@ void ClipboardTransfers::processPayload() {
     protocolFailure(data.id, QStringLiteral("clipboard destination is unavailable"));
     return;
   }
-  const quint64 limit = m_remoteOffer
-                            ? transferLimit(incoming.request, *m_remoteOffer)
-                            : 0;
+  const quint64 limit = incoming.limit;
   if (data.dataLength > limit - std::min(limit, incoming.received)) {
     protocolFailure(data.id, QStringLiteral("clipboard item exceeds its size limit"));
+    return;
+  }
+  if (data.done && incoming.request.item.type == ClipboardItem::Type::File &&
+      incoming.received + data.dataLength != limit) {
+    protocolFailure(data.id, QStringLiteral("clipboard file ended at an unexpected size"));
     return;
   }
   if (!m_pendingPayload.isEmpty()) {
@@ -239,14 +254,13 @@ void ClipboardTransfers::pumpOutgoing(quint32 id) {
   if (it == m_outgoing.end()) return;
   auto& outgoing = it->second;
   if (outgoing.source.isNull() || !outgoing.source->isReadable()) {
+    static_cast<void>(send(makeClipboardAbortMessage(m_outboundDirection, id)));
     finishOutgoing(id, false, QStringLiteral("clipboard source is unavailable"));
     return;
   }
   if (outgoing.doneSent || outgoing.outstandingEnds.size() >= kClipboardWindow) return;
 
-  const quint64 limit = m_localOffer
-                            ? transferLimit(outgoing.request, *m_localOffer)
-                            : 0;
+  const quint64 limit = outgoing.limit;
   const qint64 available = outgoing.source->bytesAvailable();
   if (available <= 0 && !outgoing.source->atEnd()) return;
   const quint64 remaining = limit > outgoing.sent ? limit - outgoing.sent : 0;
@@ -256,12 +270,20 @@ void ClipboardTransfers::pumpOutgoing(quint32 id) {
   QByteArray chunk;
   if (count > 0) chunk = outgoing.source->read(count);
   const bool done = outgoing.source->atEnd();
+  if (done && outgoing.request.item.type == ClipboardItem::Type::File &&
+      outgoing.sent + static_cast<quint64>(chunk.size()) != limit) {
+    static_cast<void>(send(makeClipboardAbortMessage(m_outboundDirection, id)));
+    finishOutgoing(id, false, QStringLiteral("clipboard file changed during transfer"));
+    return;
+  }
   if (!done && outgoing.sent + static_cast<quint64>(chunk.size()) >= limit) {
+    static_cast<void>(send(makeClipboardAbortMessage(m_outboundDirection, id)));
     finishOutgoing(id, false, QStringLiteral("clipboard item exceeds its size limit"));
     return;
   }
   if (chunk.isEmpty() && !done) return;
   if (chunk.size() != count) {
+    static_cast<void>(send(makeClipboardAbortMessage(m_outboundDirection, id)));
     finishOutgoing(id, false, QStringLiteral("clipboard source read failed"));
     return;
   }
@@ -280,7 +302,7 @@ void ClipboardTransfers::pumpOutgoing(quint32 id) {
 }
 
 void ClipboardTransfers::cancel(quint32 id) {
-  if (!send(makeClipboardAbortMessage(m_outboundDirection, id))) return;
+  static_cast<void>(send(makeClipboardAbortMessage(m_outboundDirection, id)));
   if (m_incoming.contains(id)) {
     finishIncoming(id, false, QStringLiteral("clipboard transfer cancelled"));
   }

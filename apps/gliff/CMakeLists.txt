@@ -1,4 +1,5 @@
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2)
+option(GLIFF_BUILD_TESTS "Build Gliff clipboard tests" OFF)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
 pkg_check_modules(WAYLANDCLIENT REQUIRED IMPORTED_TARGET wayland-client)
@@ -36,6 +37,8 @@ add_library(gliff-proto STATIC
   src/clientinput.h
   src/clientconnection.cpp
   src/clientconnection.h
+  src/clipboardfiles.cpp
+  src/clipboardfiles.h
   src/clipboardtransfers.cpp
   src/clipboardtransfers.h
   src/chroma.cpp
@@ -105,10 +108,20 @@ target_compile_features(gliff PRIVATE cxx_std_20)
 target_link_libraries(gliff PRIVATE gliff-proto Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 target_compile_options(gliff PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
+if(GLIFF_BUILD_TESTS)
+  find_package(Qt6 REQUIRED COMPONENTS Test)
+  enable_testing()
+  qt_add_executable(gliff-clipboard-tests tests/test_clipboard.cpp)
+  target_link_libraries(gliff-clipboard-tests PRIVATE gliff-proto Qt6::Test)
+  target_compile_features(gliff-clipboard-tests PRIVATE cxx_std_20)
+  target_compile_options(gliff-clipboard-tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  add_test(NAME gliff-clipboard COMMAND gliff-clipboard-tests)
+endif()
+
 include(GNUInstallDirs)
 install(TARGETS gliff-proto ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(TARGETS gliff gliff-server RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/gliff.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/gliff.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE NOTICE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/gliff)
-install(FILES src/captureworker.h src/clientconnection.h src/clientinput.h src/clipboardtransfers.h src/chroma.h src/color.h src/frame.h src/framedconnection.h src/hardwareencoder.h src/hypripc.h src/keymap.h src/keymapwatcher.h src/message.h src/outputcapture.h src/serverhandshake.h src/serversession.h src/softwareencoder.h src/softwaredecoder.h src/stdioiodevice.h src/sshprocess.h src/virtualkeyboard.h src/virtualpointer.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/gliff)
+install(FILES src/captureworker.h src/clientconnection.h src/clientinput.h src/clipboardfiles.h src/clipboardtransfers.h src/chroma.h src/color.h src/frame.h src/framedconnection.h src/hardwareencoder.h src/hypripc.h src/keymap.h src/keymapwatcher.h src/message.h src/outputcapture.h src/serverhandshake.h src/serversession.h src/softwareencoder.h src/softwaredecoder.h src/stdioiodevice.h src/sshprocess.h src/virtualkeyboard.h src/virtualpointer.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/gliff)

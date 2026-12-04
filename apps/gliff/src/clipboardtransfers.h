@@ -43,11 +43,13 @@ class ClipboardTransfers final : public QObject {
   struct Incoming {
     ClipboardRequestInfo request;
     QPointer<QIODevice> sink;
+    quint64 limit = 0;
     quint64 received = 0;
   };
   struct Outgoing {
     ClipboardRequestInfo request;
     QPointer<QIODevice> source;
+    quint64 limit = 0;
     quint64 sent = 0;
     quint64 acknowledged = 0;
     std::vector<quint64> outstandingEnds;

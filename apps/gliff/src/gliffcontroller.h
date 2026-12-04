@@ -6,6 +6,7 @@
 #include <QPointF>
 #include <QStringList>
 #include <QThread>
+#include <QUrl>
 
 #include "message.h"
 
@@ -50,6 +51,7 @@ class GliffController final : public QObject {
   Q_INVOKABLE void sendPointerButton(quint32 button, bool pressed);
   Q_INVOKABLE void sendPointerAxis(int axis, double value);
   void setClipboardText(QString text);
+  void setClipboardContent(QString text, QList<QUrl> urls);
   void sendClipboardMessage(const ProtocolMessage& message,
                             const QList<QByteArray>& payloads = {});
 
@@ -69,6 +71,7 @@ class GliffController final : public QObject {
                          qint32 hotY, QByteArray argb);
   void receiveCursorPosition(double x, double y, quint32 shapeId, bool visible);
   void receiveClipboardText(QString text);
+  void receiveClipboardFiles(QString root, QStringList roots);
   void updateClipboardFromSystem();
 
   QThread m_thread;
@@ -83,6 +86,7 @@ class GliffController final : public QObject {
   quint32 m_cursorPositionShapeId = 0;
   bool m_cursorVisible = false;
   QString m_clipboardText;
+  QList<QUrl> m_clipboardUrls;
 };
 
 }  // namespace gliff

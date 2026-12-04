@@ -5,7 +5,9 @@
 
 #include <QMetaObject>
 #include <QClipboard>
+#include <QDir>
 #include <QGuiApplication>
+#include <QMimeData>
 #include <QSettings>
 
 namespace gliff {
@@ -47,6 +49,8 @@ class GliffWorker final : public QObject {
               &GliffWorker::clipboardPayloadReceived);
       connect(m_connection, &ClientConnection::clipboardTextReceived, this,
               &GliffWorker::clipboardTextReceived);
+      connect(m_connection, &ClientConnection::clipboardFilesReceived, this,
+              &GliffWorker::clipboardFilesReceived);
     }
     ClientConnectionOptions options;
     options.host = std::move(host);
@@ -58,7 +62,7 @@ class GliffWorker final : public QObject {
     if (!m_connection->connectToHost(std::move(options))) {
       emit statusChanged(QStringLiteral("Could not start the SSH connection"));
     } else {
-      m_connection->setClipboardText(m_clipboardText);
+      m_connection->setClipboardContent(m_clipboardText, m_clipboardUrls);
     }
   }
 
@@ -68,7 +72,21 @@ class GliffWorker final : public QObject {
 
   void setClipboardText(QString text) {
     m_clipboardText = text;
-    if (m_connection) m_connection->setClipboardText(std::move(text));
+    m_clipboardUrls.clear();
+    if (m_connection) m_connection->setClipboardContent(std::move(text), {});
+  }
+
+  void setClipboardContent(QString text, QList<QUrl> urls) {
+    m_clipboardText = urls.isEmpty() ? text : QString();
+    m_clipboardUrls = urls;
+    if (m_connection) {
+      m_connection->setClipboardContent(std::move(text), std::move(urls));
+    }
+  }
+
+  void rememberClipboardContent(QString text, QList<QUrl> urls) {
+    m_clipboardText = urls.isEmpty() ? std::move(text) : QString();
+    m_clipboardUrls = std::move(urls);
   }
 
   void resizeRemote(int width, int height) {
@@ -116,12 +134,14 @@ class GliffWorker final : public QObject {
   void clipboardMessageReceived(gliff::ClipboardMessage message);
   void clipboardPayloadReceived(QByteArray bytes, quint32 payloadBytesRemaining);
   void clipboardTextReceived(QString text);
+  void clipboardFilesReceived(QString root, QStringList roots);
 
  private:
   ClientConnection* m_connection = nullptr;
   std::unique_ptr<KeymapWatcher> m_keymapWatcher;
   QString m_keymap;
   QString m_clipboardText;
+  QList<QUrl> m_clipboardUrls;
 };
 
 GliffController::GliffController(QObject* parent)
@@ -155,10 +175,15 @@ GliffController::GliffController(QObject* parent)
           &GliffController::clipboardPayloadReceived, Qt::QueuedConnection);
   connect(m_worker, &GliffWorker::clipboardTextReceived, this,
           &GliffController::receiveClipboardText, Qt::QueuedConnection);
+  connect(m_worker, &GliffWorker::clipboardFilesReceived, this,
+          &GliffController::receiveClipboardFiles, Qt::QueuedConnection);
   if (auto* clipboard = QGuiApplication::clipboard()) {
     connect(clipboard, &QClipboard::dataChanged, this,
             &GliffController::updateClipboardFromSystem);
     m_clipboardText = clipboard->text();
+    m_clipboardUrls = clipboard->mimeData()
+                          ? clipboard->mimeData()->urls()
+                          : QList<QUrl>{};
   }
   m_thread.setObjectName(QStringLiteral("gliff-connection"));
   m_thread.start();
@@ -266,10 +291,16 @@ void GliffController::sendClipboardMessage(
 }
 
 void GliffController::setClipboardText(QString text) {
-  m_clipboardText = std::move(text);
+  setClipboardContent(std::move(text), {});
+}
+
+void GliffController::setClipboardContent(QString text, QList<QUrl> urls) {
+  m_clipboardText = urls.isEmpty() ? text : QString();
+  m_clipboardUrls = urls;
   QMetaObject::invokeMethod(m_worker,
-                            [worker = m_worker, text = m_clipboardText] {
-    worker->setClipboardText(text);
+                            [worker = m_worker, text = std::move(text),
+                             urls = std::move(urls)]() mutable {
+    worker->setClipboardContent(std::move(text), std::move(urls));
   }, Qt::QueuedConnection);
 }
 
@@ -281,12 +312,37 @@ void GliffController::receiveClipboardText(QString text) {
   clipboard->setText(text, QClipboard::Clipboard);
 }
 
+void GliffController::receiveClipboardFiles(QString root, QStringList roots) {
+  auto* clipboard = QGuiApplication::clipboard();
+  if (!clipboard) return;
+  QList<QUrl> urls;
+  urls.reserve(roots.size());
+  for (const QString& name : roots) {
+    urls.append(QUrl::fromLocalFile(QDir(root).filePath(name)));
+  }
+  m_clipboardText.clear();
+  m_clipboardUrls = urls;
+  QMetaObject::invokeMethod(m_worker,
+                            [worker = m_worker, urls] {
+    worker->rememberClipboardContent({}, urls);
+  }, Qt::QueuedConnection);
+  auto* data = new QMimeData;
+  data->setUrls(urls);
+  clipboard->setMimeData(data, QClipboard::Clipboard);
+}
+
 void GliffController::updateClipboardFromSystem() {
   auto* clipboard = QGuiApplication::clipboard();
   if (!clipboard) return;
   const QString text = clipboard->text();
-  if (text == m_clipboardText) return;
-  setClipboardText(text);
+  const QList<QUrl> urls = clipboard->mimeData()
+                               ? clipboard->mimeData()->urls()
+                               : QList<QUrl>{};
+  if ((!urls.isEmpty() && urls == m_clipboardUrls) ||
+      (urls.isEmpty() && text == m_clipboardText)) {
+    return;
+  }
+  setClipboardContent(text, urls);
 }
 
 void GliffController::setStatus(QString status) {
