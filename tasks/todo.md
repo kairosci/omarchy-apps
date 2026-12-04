@@ -5,7 +5,7 @@
 - [x] Inventory targets, dependencies, and documented gaps in `tasks/plan.md`.
 - [x] Distinguish GNOME/KDE dependencies from shared desktop protocols and formats.
 - [x] Publish the plan and roadmap in the README.
-- [x] Define the Omarchy visual style in `docs/app-style.md` and align Omasnap chrome typography with the configured system font.
+- [x] Define the Omarchy visual style in `docs/app-style.md`; align Omasnap typography and Omasecrets' unlock window with the active system settings.
 
 ## Sprint 1 — Folio: app-owned bookmarks and recent items
 
