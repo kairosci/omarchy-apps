@@ -20,7 +20,7 @@ A single source repository for Omarchy's desktop apps. Every app stays a separat
 - Plain
 - Signed
 
-Omadoc is the native C++ PDF reader intended to replace Papers, and Omadisk is the native C++ disk utility intended to replace GNOME Disks. Omasecrets is the planned Secret Service and XDG Secret portal replacement; its encrypted vault core is under development. GTK applications and freedesktop portal protocols remain supported, with no KDE components.
+Omadoc is the native C++ PDF reader intended to replace Papers, and Omadisk is the native C++ disk utility intended to replace GNOME Disks. Omasecrets is the planned Secret Service and XDG Secret portal replacement; its encrypted vault, private file storage, lock lifecycle, and collection/item model are under development. GTK applications and freedesktop portal protocols remain supported, with no KDE components.
 
 Gliff's C++ port is in progress under `apps/gliff/`. Its protocol library has AVC444 and BT.709 conversions, frame headers, CBOR message envelopes, parsers for the current wire-message variants, version negotiation, and clipboard file path and size caps. The server validates the initial hello, routes typed session controls, applies bounded headless resize requests, captures and software-encodes H.264 frames, and streams them over `gliff-server --stdio`; remote key and pointer input reaches Wayland virtual devices. The event-driven capture worker provides transport backpressure and cancellable capture. An SSH process wrapper and Hyprland IPC cover instance discovery, monitor control, options, DPMS, and scale-aware modes. Clipboard transfer, cursor handling, hardware encoding, and non-stdio server modes remain to be ported.
 
