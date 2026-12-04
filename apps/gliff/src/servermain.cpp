@@ -28,8 +28,11 @@ class StdioServer final : public QObject {
   Q_OBJECT
 
  public:
-  explicit StdioServer(QObject* parent = nullptr)
+  explicit StdioServer(bool lowBandwidth, bool fullChroma,
+                       QObject* parent = nullptr)
       : QObject(parent),
+        m_lowBandwidth(lowBandwidth),
+        m_fullChroma(fullChroma),
         m_connection(&m_device, MessageDirection::Client, MessageDirection::Server),
         m_handshake(&m_connection) {
     connect(&m_captureThread, &QThread::finished, this, [this] {
@@ -84,7 +87,19 @@ class StdioServer final : public QObject {
         return;
       }
       ChromaMode chroma;
-      if (hello.caps.chroma.contains(ChromaMode::Dual420)) {
+      if (m_lowBandwidth && hello.caps.chroma.contains(ChromaMode::Single420)) {
+        chroma = ChromaMode::Single420;
+      } else if (m_lowBandwidth) {
+        m_handshake.reportSetupFailure(
+            QStringLiteral("low-bandwidth mode requires client 4:2:0 support"));
+        return;
+      } else if (m_fullChroma && hello.caps.chroma.contains(ChromaMode::Dual420)) {
+        chroma = ChromaMode::Dual420;
+      } else if (m_fullChroma) {
+        m_handshake.reportSetupFailure(
+            QStringLiteral("full-chroma mode requires client dual 4:2:0 support"));
+        return;
+      } else if (hello.caps.chroma.contains(ChromaMode::Dual420)) {
         chroma = ChromaMode::Dual420;
       } else if (hello.caps.chroma.contains(ChromaMode::Single420)) {
         chroma = ChromaMode::Single420;
@@ -158,7 +173,10 @@ class StdioServer final : public QObject {
   void startCapture(quint32 width, quint32 height) {
       auto* worker = new CaptureWorker(
           m_outputName,
-          SoftwareEncoderSettings{width, height, 8'000'000, 30}, m_chroma);
+          SoftwareEncoderSettings{width, height,
+                                  m_lowBandwidth ? 2'000'000U : 8'000'000U,
+                                  30},
+          m_chroma);
       worker->moveToThread(&m_captureThread);
       connect(&m_captureThread, &QThread::started, worker, &CaptureWorker::run);
       connect(worker, &CaptureWorker::frameEncoded, this,
@@ -184,6 +202,8 @@ class StdioServer final : public QObject {
   }
 
   StdioDevice m_device;
+  bool m_lowBandwidth = false;
+  bool m_fullChroma = false;
   FramedConnection m_connection;
   ServerHandshake m_handshake;
   std::optional<HyprInstance> m_instance;
@@ -210,7 +230,15 @@ int main(int argc, char* argv[]) {
   parser.addVersionOption();
   const QCommandLineOption stdioOption(QStringLiteral("stdio"),
                                        QStringLiteral("Use stdin/stdout for the protocol (SSH mode)"));
+  const QCommandLineOption lowBandwidthOption(
+      QStringLiteral("low-bandwidth"),
+      QStringLiteral("Use single-stream 4:2:0 with a reduced video bitrate"));
+  const QCommandLineOption fullChromaOption(
+      QStringLiteral("full-chroma"),
+      QStringLiteral("Require dual-stream 4:2:0 for full-resolution color"));
   parser.addOption(stdioOption);
+  parser.addOption(lowBandwidthOption);
+  parser.addOption(fullChromaOption);
   parser.process(app);
   if (!parser.isSet(stdioOption)) {
     std::fprintf(stderr, "gliff-server: currently only --stdio mode is supported\n");
@@ -222,7 +250,13 @@ int main(int argc, char* argv[]) {
   }
 
   try {
-    StdioServer server;
+    if (parser.isSet(lowBandwidthOption) && parser.isSet(fullChromaOption)) {
+      std::fprintf(stderr,
+                   "gliff-server: --low-bandwidth and --full-chroma are mutually exclusive\n");
+      return 2;
+    }
+    StdioServer server(parser.isSet(lowBandwidthOption),
+                       parser.isSet(fullChromaOption));
     return app.exec();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "gliff-server: %s\n", error.what());
