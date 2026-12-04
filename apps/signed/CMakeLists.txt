@@ -41,3 +41,10 @@ set_tests_properties(signed_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscre
 add_test(NAME cli_tests
   COMMAND python3 -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/tests -p "test_*.py")
 set_tests_properties(cli_tests PROPERTIES ENVIRONMENT SIGNED=$<TARGET_FILE:signed>)
+
+include(GNUInstallDirs)
+install(TARGETS signed RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES pkgbuild/signed.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES pkgbuild/signed.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/signed)
+install(FILES README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})

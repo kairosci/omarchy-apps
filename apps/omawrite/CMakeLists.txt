@@ -38,3 +38,11 @@ add_test(NAME omawrite_tests COMMAND omawrite_tests)
 # An empty platform theme keeps tests independent of the host desktop theme.
 set_tests_properties(omawrite_tests PROPERTIES
   ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=")
+
+include(GNUInstallDirs)
+install(TARGETS omawrite RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES pkgbuild/omawrite.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES pkgbuild/omawrite.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/omawrite)
+install(FILES fonts/OFL.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/omawrite RENAME OFL.txt)
+install(FILES README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})

@@ -52,3 +52,10 @@ add_test(NAME plain_version_without_display
           $<TARGET_FILE:plain> --version)
 # A checkout without tags reports git's commit or "dev" rather than a number.
 set_tests_properties(plain_version_without_display PROPERTIES PASS_REGULAR_EXPRESSION "^plain [0-9a-z]")
+
+include(GNUInstallDirs)
+install(TARGETS plain RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES pkgbuild/plain.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES pkgbuild/plain.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/plain)
+install(FILES README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})

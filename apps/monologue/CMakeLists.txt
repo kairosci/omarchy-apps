@@ -40,6 +40,13 @@ target_link_libraries(monologue_ui_tests PRIVATE monologue_core Qt6::Test)
 add_test(NAME monologue_ui_tests COMMAND monologue_ui_tests)
 set_tests_properties(monologue_ui_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
+include(GNUInstallDirs)
+install(TARGETS monologue RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES pkgbuild/monologue.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES pkgbuild/monologue.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/monologue)
+install(FILES README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+
 # Records from the real camera and microphone, so only bin/test-camera runs it.
 add_executable(camera_check tests/camera_check.cpp)
 target_link_libraries(camera_check PRIVATE monologue_core)
