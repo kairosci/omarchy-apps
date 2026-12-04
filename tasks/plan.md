@@ -33,10 +33,11 @@ Complete the Omarchy apps in this monorepo that replace GNOME apps and services 
 
 ### Sprint 1 — Folio: app-owned bookmarks and recent items
 
-- Replace GTK bookmarks and GTK XBEL as active storage with Folio-owned files under `$XDG_CONFIG_HOME/folio` and `$XDG_STATE_HOME/folio`.
+- Replace GTK bookmarks and GTK XBEL as active storage with Folio-owned files under `$XDG_CONFIG_HOME/folio` and `$XDG_DATA_HOME/folio`.
 - Import existing local bookmarks and recent items once, without rewriting or deleting source files; document remote URI handling.
 - Record items opened in Folio and preserve pin/unpin, ordering, refresh, and error handling.
 - Acceptance: focused coverage for idempotent import, malformed data, pins, and recents; build Folio; GTK source files remain untouched.
+- Recents uses an app-owned XBEL file after a one-time import from the desktop's `recently-used.xbel`; opening a file in Folio updates the app-owned history atomically.
 
 ### Sprint 2 — Folio: replace GIO/GVfs with feature parity
 

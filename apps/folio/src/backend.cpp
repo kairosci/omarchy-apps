@@ -423,6 +423,8 @@ void Backend::open(const QString &path) {
     // belongs to.
     if (const QString problem = FileOps::openInDefaultApp(path); !problem.isEmpty())
         setMessage(problem);
+    else
+        FolderModel::recordRecent(path);
 }
 
 void Backend::goUp() {

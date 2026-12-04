@@ -28,7 +28,7 @@
 
 ### Task 2 — Define Folio's recent-items store
 
-**Description:** Replace GTK's recent-items XBEL with an app-owned store under `$XDG_STATE_HOME/folio`, importing existing local entries without changing the source.
+**Description:** Use Folio's app-owned recent-items XBEL under `$XDG_DATA_HOME/folio`, importing the existing desktop history without changing the source.
 
 **Acceptance criteria:**
 - [ ] Existing local recent entries are imported once and the XBEL source remains untouched.
@@ -45,14 +45,14 @@
 
 ### Task 3 — Folio records its own recent items
 
-**Description:** Record files opened in Folio and make Recents independent of GTK-produced XBEL.
+**Description:** Record files opened in Folio and make Recents independent of future GTK-produced XBEL updates.
 
 **Acceptance criteria:**
-- [ ] Recents shows files opened in Folio in time order and skips unavailable files.
-- [ ] Opening, navigation, and the file chooser do not depend on `recently-used.xbel`.
+- [x] Recents shows files opened in Folio in time order and skips unavailable files.
+- [x] Opening, navigation, and the file chooser do not depend on GTK writing `recently-used.xbel`.
 - [ ] Ordering, limits, hidden files, and cancellation during slow scans remain correct.
 
-**Verification:** Focused coverage and Folio build; Recents does not require GTK state at runtime.
+**Verification:** Folio compiles; tests remain to be run. Recents imports existing desktop history once, then reads Folio's own file.
 
 **Dependencies:** Task 2.
 

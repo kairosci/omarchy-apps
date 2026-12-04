@@ -11,12 +11,15 @@
 #include <QStringConverter>
 #include <QTimeZone>
 #include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 #include <QUrl>
 #include <QStandardPaths>
 #include <QFile>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QMimeDatabase>
+#include <QLockFile>
+#include <QSaveFile>
 #include <QtConcurrent>
 #include <algorithm>
 #include <cerrno>
@@ -1196,11 +1199,32 @@ std::function<bool(const FolderModel::Entry &, const FolderModel::Entry &)> Fold
     };
 }
 
-// Recents are GTK's recently used files (~/.local/share/recently-used.xbel),
-// which every GTK and many other apps add to: the files still there, the
-// most recently used first.
+static bool importDesktopRecents(const QString &destination) {
+    const QString source = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+        + "/recently-used.xbel";
+    QFile input(source);
+    if (!input.open(QIODevice::ReadOnly))
+        return false;
+    QSaveFile output(destination);
+    output.setDirectWriteFallback(false);
+    if (!output.open(QIODevice::WriteOnly))
+        return false;
+    const QByteArray contents = input.readAll();
+    if (output.write(contents) != contents.size())
+        return false;
+    return output.commit();
+}
+
+// Recents are stored in Folio's own XBEL file. On first use, existing
+// desktop history is imported without changing its source.
 QVector<FolderModel::Entry> FolderModel::listRecent(const QString &xbel, bool showHidden, int limit,
                                                     const std::function<bool()> &stop) {
+    // Adopt the desktop's existing history once, then keep Folio's history
+    // independent. The source remains untouched for other applications.
+    if (xbel == recentFile() && !QFileInfo::exists(xbel)) {
+        QDir().mkpath(QFileInfo(xbel).absolutePath());
+        importDesktopRecents(xbel);
+    }
     struct Used { QString path; QDateTime when; };
     QVector<Used> used;
     QFile file(xbel);
@@ -1266,7 +1290,56 @@ QVector<FolderModel::Entry> FolderModel::listItems(const QVariantList &items, co
 }
 
 QString FolderModel::recentFile() {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/recently-used.xbel";
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/folio/recently-used.xbel";
+}
+
+bool FolderModel::recordRecent(const QString &path) {
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile())
+        return false;
+    const QString filePath = recentFile();
+    QDir().mkpath(QFileInfo(filePath).absolutePath());
+    QLockFile lock(filePath + ".lock");
+    lock.setStaleLockTime(30000);
+    if (!lock.tryLock(1000))
+        return false;
+
+    // The first successful use adopts the existing desktop history. Never
+    // write back to or remove the shared freedesktop file.
+    if (!QFileInfo::exists(filePath)) {
+        const QString desktopFile = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+            + "/recently-used.xbel";
+        if (QFileInfo::exists(desktopFile) && !importDesktopRecents(filePath))
+            return false;
+    }
+    QVector<Entry> existing = listRecent(filePath, true, 200);
+    QStringList paths{info.absoluteFilePath()};
+    for (const Entry &entry : existing)
+        if (entry.path != paths.first() && paths.size() < 200)
+            paths << entry.path;
+
+    QSaveFile file(filePath);
+    file.setDirectWriteFallback(false);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    QXmlStreamWriter xml(&file);
+    xml.setAutoFormatting(true);
+    xml.writeStartDocument();
+    xml.writeStartElement(QStringLiteral("xbel"));
+    xml.writeAttribute(QStringLiteral("version"), QStringLiteral("1.0"));
+    const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+    for (const QString &item : paths) {
+        xml.writeStartElement(QStringLiteral("bookmark"));
+        xml.writeAttribute(QStringLiteral("href"), QUrl::fromLocalFile(item).toString(QUrl::FullyEncoded));
+        xml.writeAttribute(QStringLiteral("modified"), now);
+        xml.writeAttribute(QStringLiteral("visited"), now);
+        xml.writeEndElement();
+    }
+    xml.writeEndElement();
+    xml.writeEndDocument();
+    if (xml.hasError())
+        return false;
+    return file.commit();
 }
 
 void FolderModel::summarize(Entry &entry, bool showHidden) {

@@ -173,6 +173,8 @@ public:
     // The Recents view: a path that isn't a folder, listing recently used files.
     static QString recentPath() { return QStringLiteral("recent:"); }
     static QString recentFile();
+    // Record a file Folio successfully opened, in the app-owned Recents list.
+    static bool recordRecent(const QString &path);
     static QVector<Entry> listRecent(const QString &xbel, bool showHidden, int limit = 200,
                                      const std::function<bool()> &stop = {});
     // A plugin's view: plugin:<id>, listing `items` in the plugin's order,
