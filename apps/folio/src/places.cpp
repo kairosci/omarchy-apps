@@ -8,6 +8,8 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QSaveFile>
 #include <QUrl>
 #include <QFileInfo>
@@ -50,35 +52,27 @@ QString displayName(const QString &name) {
     return name == "omarchy" ? QStringLiteral("Omarchy") : name;
 }
 
-struct BookmarkLine {
-    QString localPath;
-    // Everything from the first space after the URI onward, preserved verbatim
-    // (including any trailing spaces in the label) when rewriting.
-    QString labelSuffix;
-};
-
-BookmarkLine parseBookmarkLine(const QString &line) {
+FolioBookmark parseBookmarkLine(const QString &line) {
     qsizetype start = 0;
     while (start < line.size() && line.at(start).isSpace())
         ++start;
     if (start == line.size())
         return {};
     const qsizetype space = line.indexOf(QLatin1Char(' '), start);
-    const QUrl url((space < 0 ? line.mid(start) : line.mid(start, space - start)).trimmed());
-    if (!url.isLocalFile())
+    const QString uri = (space < 0 ? line.mid(start) : line.mid(start, space - start)).trimmed();
+    const QUrl url(uri);
+    if (!url.isValid() || url.scheme().isEmpty())
         return {};
-    return {QDir::cleanPath(url.toLocalFile()), space < 0 ? QString() : line.mid(space)};
+    return {uri, url.isLocalFile() ? QDir::cleanPath(url.toLocalFile()) : QString(),
+            space < 0 ? QString() : line.mid(space).trimmed()};
 }
 
-// Reads bookmark lines ("file:///path Label") into pinned entries, leaving
-// out folders already listed under Home and missing folders.
-QVariantList parseBookmarks(const QStringList &lines, const QString &home, const QStringList &hidden) {
+// Reads Folio-owned bookmarks into sidebar pins. Remote addresses are
+// retained for plugins, but only local folders can be shown as pins today.
+QVariantList parseBookmarks(const QList<FolioBookmark> &bookmarks, const QString &home, const QStringList &hidden) {
     QVariantList pinned;
     QStringList seen;
-    for (const QString &raw : lines) {
-        const BookmarkLine entry = parseBookmarkLine(raw);
-        // Remote bookmarks (sftp://, smb://) stay in the file for GTK, but
-        // only local folders are pinned here for now.
+    for (const FolioBookmark &entry : bookmarks) {
         if (entry.localPath.isEmpty())
             continue;
         // Home's visible folders are already under Home; Omarchy also seeds
@@ -87,7 +81,7 @@ QVariantList parseBookmarks(const QStringList &lines, const QString &home, const
             || !QFileInfo(entry.localPath).isDir())
             continue;
         seen << entry.localPath;
-        const QString label = entry.labelSuffix.trimmed();
+        const QString label = entry.label;
         pinned << QVariantMap{{"name", label.isEmpty() ? displayName(QFileInfo(entry.localPath).fileName()) : label},
                               {"path", entry.localPath}, {"icon", "folder"}};
     }
@@ -262,6 +256,10 @@ QString Places::configPath() const {
 }
 
 QString Places::bookmarksPath() const {
+    return configPath() + "/folio/bookmarks.json";
+}
+
+QString Places::legacyBookmarksPath() const {
     return configPath() + "/gtk-3.0/bookmarks";
 }
 
@@ -341,10 +339,9 @@ void Places::renamed(const QString &from, const QString &to) {
     if (!before.isEmpty() && !after.isEmpty() && before != after && QFileInfo(after).isDir()) {
         const QString beforePrefix = before.endsWith('/') ? before : before + '/';
         const QString afterPrefix = after.endsWith('/') ? after : after + '/';
-        QStringList lines = readBookmarkLines();
+        QList<FolioBookmark> bookmarks = readBookmarks();
         bool moved = false;
-        for (QString &line : lines) {
-            const BookmarkLine entry = parseBookmarkLine(line);
+        for (FolioBookmark &entry : bookmarks) {
             if (entry.localPath.isEmpty())
                 continue;
             QString updated;
@@ -354,10 +351,11 @@ void Places::renamed(const QString &from, const QString &to) {
                 updated = afterPrefix + entry.localPath.mid(beforePrefix.size());
             else
                 continue;
-            line = QString::fromUtf8(QUrl::fromLocalFile(updated).toEncoded()) + entry.labelSuffix;
+            entry.uri = QString::fromUtf8(QUrl::fromLocalFile(updated).toEncoded());
+            entry.localPath = updated;
             moved = true;
         }
-        if (moved && !writeBookmarkLines(lines))
+        if (moved && !writeBookmarks(bookmarks))
             emit failed(tr("Couldn't save the pin to %1.").arg(bookmarksPath()));
     }
     refreshPlaces();
@@ -365,28 +363,84 @@ void Places::renamed(const QString &from, const QString &to) {
     emit changed();
 }
 
-QStringList Places::readBookmarkLines() const {
+QList<FolioBookmark> Places::readBookmarks(bool *ok) const {
+    if (ok)
+        *ok = true;
     QFile file(bookmarksPath());
-    if (!file.open(QIODevice::ReadOnly))
+    if (!file.exists()) {
+        QFile legacy(legacyBookmarksPath());
+        if (!legacy.exists())
+            return {};
+        if (!legacy.open(QIODevice::ReadOnly)) {
+            if (ok)
+                *ok = false;
+            return {};
+        }
+        QList<FolioBookmark> imported;
+        const QStringList lines = QString::fromUtf8(legacy.readAll()).split('\n');
+        for (const QString &line : lines) {
+            const FolioBookmark entry = parseBookmarkLine(line);
+            if (!entry.uri.isEmpty())
+                imported << entry;
+        }
+        return imported;
+    }
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (ok)
+            *ok = false;
         return {};
-    QStringList lines = QString::fromUtf8(file.readAll()).split('\n');
-    lines.removeAll(QString());
-    return lines;
+    }
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isArray()) {
+        if (ok)
+            *ok = false;
+        return {};
+    }
+    QList<FolioBookmark> bookmarks;
+    for (const QJsonValue &value : document.array()) {
+        if (!value.isObject()) {
+            if (ok)
+                *ok = false;
+            return {};
+        }
+        const QJsonObject object = value.toObject();
+        const QString uri = object.value(QStringLiteral("uri")).toString();
+        const QUrl url(uri);
+        if (!url.isValid() || url.scheme().isEmpty() || !object.value(QStringLiteral("label")).isString()) {
+            if (ok)
+                *ok = false;
+            return {};
+        }
+        bookmarks << FolioBookmark{uri, url.isLocalFile() ? QDir::cleanPath(url.toLocalFile()) : QString(),
+                                   object.value(QStringLiteral("label")).toString()};
+    }
+    return bookmarks;
 }
 
-bool Places::writeBookmarkLines(const QStringList &lines) {
+bool Places::writeBookmarks(const QList<FolioBookmark> &bookmarks) {
     QDir().mkpath(QFileInfo(bookmarksPath()).absolutePath());
-    // Written beside the file and renamed over it, so GTK never reads half
-    // a list.
     QSaveFile file(bookmarksPath());
     if (!file.open(QIODevice::WriteOnly))
         return false;
-    file.write((lines.join('\n') + '\n').toUtf8());
+    QJsonArray array;
+    for (const FolioBookmark &bookmark : bookmarks)
+        array << QJsonObject{{QStringLiteral("uri"), bookmark.uri}, {QStringLiteral("label"), bookmark.label}};
+    file.write(QJsonDocument(array).toJson(QJsonDocument::Indented));
     return file.commit();
 }
 
 void Places::refreshPinned() {
-    m_pinned = parseBookmarks(readBookmarkLines(), m_home, m_hidden);
+    bool readable = false;
+    const QList<FolioBookmark> bookmarks = readBookmarks(&readable);
+    if (!readable)
+        return;
+    // The first successful write adopts the legacy GTK bookmarks without
+    // changing the source. Keep all valid URI entries, including remote ones
+    // used by shell plugins.
+    if (!QFileInfo::exists(bookmarksPath()))
+        writeBookmarks(bookmarks);
+    m_pinned = parseBookmarks(bookmarks, m_home, m_hidden);
 }
 
 bool Places::isPinned(const QString &path) const {
@@ -406,9 +460,12 @@ QString Places::pin(const QString &path) {
         return tr("%1 is already under Home.").arg(displayName(info.fileName()));
     if (isPinned(clean))
         return {};
-    QStringList lines = readBookmarkLines();
-    lines << QString::fromUtf8(QUrl::fromLocalFile(clean).toEncoded());
-    if (!writeBookmarkLines(lines))
+    bool readable = false;
+    QList<FolioBookmark> bookmarks = readBookmarks(&readable);
+    if (!readable)
+        return tr("Couldn't save the pin to %1.").arg(bookmarksPath());
+    bookmarks << FolioBookmark{QString::fromUtf8(QUrl::fromLocalFile(clean).toEncoded()), clean, {}};
+    if (!writeBookmarks(bookmarks))
         return tr("Couldn't save the pin to %1.").arg(bookmarksPath());
     refreshPinned();
     emit changed();
@@ -417,15 +474,19 @@ QString Places::pin(const QString &path) {
 
 void Places::unpin(const QString &path) {
     const QString clean = QDir::cleanPath(path);
-    QStringList lines = readBookmarkLines();
-    const int before = lines.size();
-    lines.erase(std::remove_if(lines.begin(), lines.end(), [&](const QString &line) {
-        const QString localPath = parseBookmarkLine(line).localPath;
-        return !localPath.isEmpty() && localPath == clean;
-    }), lines.end());
-    if (lines.size() == before)
+    bool readable = false;
+    QList<FolioBookmark> bookmarks = readBookmarks(&readable);
+    if (!readable) {
+        emit failed(tr("Couldn't save the pin to %1.").arg(bookmarksPath()));
         return;
-    if (!writeBookmarkLines(lines)) {
+    }
+    const int before = bookmarks.size();
+    bookmarks.erase(std::remove_if(bookmarks.begin(), bookmarks.end(), [&](const FolioBookmark &entry) {
+        return !entry.localPath.isEmpty() && entry.localPath == clean;
+    }), bookmarks.end());
+    if (bookmarks.size() == before)
+        return;
+    if (!writeBookmarks(bookmarks)) {
         emit failed(tr("Couldn't save the pin to %1.").arg(bookmarksPath()));
         return;
     }

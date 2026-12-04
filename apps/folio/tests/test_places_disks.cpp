@@ -203,13 +203,16 @@ private slots:
         QVERIFY(!places.isPinned(home.filePath(".config")));
 
         places.unpin(home.filePath("Work/hype"));
-        QFile file(bookmarks);
+        QFile file(home.filePath(".config/folio/bookmarks.json"));
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QByteArray saved = file.readAll();
-        QVERIFY(saved.contains("sftp://studio/srv Studio"));
+        QVERIFY(saved.contains("sftp://studio/srv"));
         QVERIFY(saved.contains("Downloads"));
         QVERIFY(saved.contains("Work/folio"));
         QVERIFY(!saved.contains("Work/hype"));
+        QFile legacyFile(bookmarks);
+        QVERIFY(legacyFile.open(QIODevice::ReadOnly));
+        QVERIFY(legacyFile.readAll().contains("Work/hype"));
         QCOMPARE(places.pinned().size(), 1);
     }
 
@@ -224,10 +227,10 @@ private slots:
         QCOMPARE(places.pin(home.filePath("Work/folio")), QString());
         QVERIFY(places.isPinned(home.filePath("Work/folio")));
 
-        const QString gtkDir = home.filePath(".config/gtk-3.0");
-        QVERIFY(QFile::setPermissions(gtkDir, QFile::ReadOwner | QFile::ExeOwner));
-        const auto restore = qScopeGuard([gtkDir] {
-            QFile::setPermissions(gtkDir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const QString folioDir = home.filePath(".config/folio");
+        QVERIFY(QFile::setPermissions(folioDir, QFile::ReadOwner | QFile::ExeOwner));
+        const auto restore = qScopeGuard([folioDir] {
+            QFile::setPermissions(folioDir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         });
 
         QSignalSpy failed(&places, &Places::failed);
