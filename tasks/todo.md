@@ -1,0 +1,98 @@
+# Task Board — Omarchy Apps Migration
+
+## Sprint 0 — Baseline
+
+- [x] Inventory targets, dependencies, and documented gaps in `tasks/plan.md`.
+- [x] Distinguish GNOME/KDE dependencies from shared desktop protocols and formats.
+- [x] Publish the plan and roadmap in the README.
+- [x] Define the Omarchy visual style in `docs/app-style.md` and align Omasnap chrome typography with the configured system font.
+
+## Sprint 1 — Folio: app-owned bookmarks and recent items
+
+### Task 1 — Move Folio pins to app-owned JSON
+
+**Description:** Make Folio's JSON bookmark file the source of truth for pins and remote bookmark URIs, importing the legacy GTK bookmark file without changing it.
+
+**Acceptance criteria:**
+- [ ] New pins are written under `$XDG_CONFIG_HOME/folio/bookmarks.json`.
+- [ ] The legacy bookmark file is imported once; the source remains unchanged and is not reread after a successful import.
+- [ ] Valid remote URIs and labels survive import and subsequent local pin edits for plugin use.
+
+**Verification:** Focused coverage for import, malformed data, duplicates, and pins; build `cmake --build build/folio`.
+
+**Dependencies:** Sprint 0 complete.
+
+**Likely files:** `apps/folio/src/places.*`, Folio tests, `apps/folio/README.md`, `apps/folio/docs/plugins.md`.
+
+**Size:** Medium.
+
+### Task 2 — Define Folio's recent-items store
+
+**Description:** Replace GTK's recent-items XBEL with an app-owned store under `$XDG_STATE_HOME/folio`, importing existing local entries without changing the source.
+
+**Acceptance criteria:**
+- [ ] Existing local recent entries are imported once and the XBEL source remains untouched.
+- [ ] Folio-owned recent data has a documented schema and handles invalid entries safely.
+- [ ] A user can clear Folio's recent list without changing other apps' history.
+
+**Verification:** Focused coverage for migration, invalid entries, pruning, and clearing; build Folio.
+
+**Dependencies:** Task 1.
+
+**Likely files:** `apps/folio/src/foldermodel.*`, `apps/folio/src/backend.*`, Folio tests.
+
+**Size:** Medium.
+
+### Task 3 — Folio records its own recent items
+
+**Description:** Record files opened in Folio and make Recents independent of GTK-produced XBEL.
+
+**Acceptance criteria:**
+- [ ] Recents shows files opened in Folio in time order and skips unavailable files.
+- [ ] Opening, navigation, and the file chooser do not depend on `recently-used.xbel`.
+- [ ] Ordering, limits, hidden files, and cancellation during slow scans remain correct.
+
+**Verification:** Focused coverage and Folio build; Recents does not require GTK state at runtime.
+
+**Dependencies:** Task 2.
+
+**Likely files:** `apps/folio/src/foldermodel.*`, `apps/folio/src/backend.*`, Folio tests.
+
+**Size:** Medium.
+
+### Checkpoint — Folio storage
+
+- [ ] Focused checks and Folio build pass.
+- [ ] Data migration is reversible and documented.
+- [ ] Recents and sidebar no longer need GTK files for Folio-created data.
+
+## Sprint 2 — Folio: backend without GIO/GVfs
+
+- [ ] Compare non-GNOME backends for SFTP, SMB/WebDAV, UDisks volumes, eject, and trash.
+- [ ] Define the internal interface and supported protocol set before implementation changes.
+- [ ] Migrate and verify each flow while preserving supported behavior.
+- [ ] Remove GIO/GVfs from Folio only when no required source or flow depends on it.
+
+## Sprint 3 — Omasecrets
+
+- [ ] Verify Rosec v2/v3/v4 fixtures and multi-provider import without partial writes.
+- [ ] Verify adoption of the existing vault path, encrypted backup, and restore procedure.
+- [ ] Verify configured Rosec vaults prevent empty-vault initialization.
+- [ ] Exercise Secret Service and XDG portal clients in an isolated session.
+- [ ] Document criteria and limitations before proposing system-keyring replacement.
+
+## Sprint 4 — Gliff
+
+- [ ] Implement end-to-end file clipboard transfer, including abort, bounds, and backpressure.
+- [ ] Add hardware encoding with software fallback.
+- [ ] Evaluate/implement non-stdio server transports against explicit product needs.
+- [ ] Verify round trips, failures, builds, and a local client/server session.
+
+## Sprint 5 — Monorepo closeout (17 apps)
+
+- [ ] Build a target × dependencies × integrations × package-status matrix.
+- [ ] Remove unnecessary GNOME branding/assets (Adwaita Sans, GNOME Files translation guidance) and verify Qt theme loading.
+- [ ] Classify intentional interoperability formats (clipboard) and explicit legacy imports (GNOME Keyring) separately from runtime dependencies.
+- [ ] Audit GNOME/KDE dependencies and metadata across all 17 targets.
+- [ ] Verify build/package/install for every target and update documentation.
+- [ ] Publish the feature-parity matrix and explicitly accepted limitations.

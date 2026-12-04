@@ -27,6 +27,12 @@ Gliff's C++ port is in progress under `apps/gliff/`. Its protocol library has AV
 
 The imported projects retain their upstream Git histories and license files. Each app remains a separate CMake and package target within this shared source repository.
 
+## Migration roadmap
+
+The repository-wide plan for replacing GNOME application dependencies while keeping the Omarchy apps independent of both GNOME and KDE is tracked in [`tasks/plan.md`](tasks/plan.md). The current dependency inventory and the next executable sprint are in [`tasks/todo.md`](tasks/todo.md).
+
+New and migrated app UI follows Omarchy's active palette and configured system font. See [`docs/app-style.md`](docs/app-style.md) for the shared visual rules and upstream references.
+
 ## Build one app
 
 Configure exactly one app at a time from the repository root:

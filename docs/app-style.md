@@ -1,0 +1,67 @@
+# Omarchy App Visual Style
+
+Omarchy apps should look and feel like Omarchy itself. They follow the active
+Omarchy theme and system font rather than imitating GNOME Adwaita, KDE Breeze,
+or a generic desktop style.
+
+## Theme and palette
+
+- Read semantic colors from the active theme at
+  `~/.local/state/omarchy/current/theme/colors.toml`.
+- Use `background`, `foreground`, `dark_background`, `muted`, `accent`, and the
+  named status colors according to their meaning. Do not copy one theme's hex
+  values into app controls.
+- Treat `accent` as a state and action color. Keep ordinary surfaces quiet and
+  ensure text and icons retain readable contrast in every supported theme.
+- Apps with custom-painted chrome should watch the active theme files and
+  refresh when Omarchy changes themes. Apps using Omarchy's Qt platform theme
+  should use the provided palette rather than reimplementing it.
+- Keep app-specific colors only where the product meaning must remain stable,
+  such as the color of a document annotation. Do not let these override the
+  Omarchy chrome palette.
+
+## Typography
+
+- Follow Omarchy's configured system font. The default installation selects
+  JetBrainsMono Nerd Font; users can select another font from Omarchy's
+  Appearance menu.
+- In Qt, use the system font or the `monospace` fontconfig alias as appropriate
+  so a user's Omarchy font selection is respected. Do not hard-code Adwaita,
+  Inter, or another desktop's font as the application-wide UI font.
+- Use a clear size and weight hierarchy. Reserve bold text for short labels and
+  active states rather than whole panels.
+
+## Surfaces and controls
+
+- Keep windows and panels focused on the task. Use the active theme's surfaces
+  and accent for focus, selection, and primary actions.
+- Let Hyprland and Omarchy's Qt theme provide window decoration and global
+  control styling. Do not draw a competing title bar or copy another desktop's
+  window chrome.
+- Prefer direct controls, restrained borders, and short labels. Use spacing and
+  alignment to establish hierarchy instead of nested cards and decorative
+  gradients.
+- Respect keyboard navigation and the app's established Omarchy shortcuts.
+  Focus must remain visible using the active accent.
+
+## Icons and motion
+
+- Use the app's own clear, compact icon assets. Do not require a GNOME or KDE
+  icon theme to make core actions understandable.
+- Keep animation brief and functional. Respect Omarchy's animation settings
+  where the app integrates with them.
+
+## Platform boundary
+
+- Use Qt/QML and Omarchy integration points for app UI. Do not add GTK,
+  libadwaita, KDE Frameworks, Plasma, or KIO for visual styling.
+- XDG Desktop Portal, D-Bus, Secret Service, UDisks, and clipboard MIME formats
+  may be used for interoperability. Their use does not authorize importing
+  another desktop's visual language.
+
+## References
+
+- [Omarchy theming](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md)
+- [Omarchy fonts](https://github.com/omacom/omarchy/blob/quattro/manual/38-fonts.md)
+- Existing implementation patterns: `apps/omasnap/src/chrome-theme.cpp`,
+  `apps/folio/src/theme.cpp`, and `apps/hype/src/theme.cpp`.
