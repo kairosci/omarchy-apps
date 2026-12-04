@@ -4453,7 +4453,10 @@ private slots:
         // a Home window when the session bus is unavailable.
         QProcess proc;
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-        env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"), QString());
+        // Qt can discover the session bus at XDG_RUNTIME_DIR/bus when this
+        // variable is empty, so point directly at an absent socket instead.
+        env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"),
+                   QStringLiteral("unix:path=/nonexistent/folio-test-bus"));
         env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
         proc.setProcessEnvironment(env);
         proc.start(QCoreApplication::applicationDirPath() + QStringLiteral("/folio"),
