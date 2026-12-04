@@ -421,12 +421,15 @@ QList<FolioBookmark> Places::readBookmarks(bool *ok) const {
 bool Places::writeBookmarks(const QList<FolioBookmark> &bookmarks) {
     QDir().mkpath(QFileInfo(bookmarksPath()).absolutePath());
     QSaveFile file(bookmarksPath());
+    file.setDirectWriteFallback(false);
     if (!file.open(QIODevice::WriteOnly))
         return false;
     QJsonArray array;
     for (const FolioBookmark &bookmark : bookmarks)
         array << QJsonObject{{QStringLiteral("uri"), bookmark.uri}, {QStringLiteral("label"), bookmark.label}};
-    file.write(QJsonDocument(array).toJson(QJsonDocument::Indented));
+    const QByteArray contents = QJsonDocument(array).toJson(QJsonDocument::Indented);
+    if (file.write(contents) != contents.size())
+        return false;
     return file.commit();
 }
 
