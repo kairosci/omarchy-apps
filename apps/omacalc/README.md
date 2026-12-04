@@ -39,16 +39,12 @@ Everything works from the keyboard too:
 
 Colors follow the current Omarchy theme (`~/.local/state/omarchy/current/theme/colors.toml`)
 and re-tint live when the theme changes. Text follows Omarchy's
-`omarchy display text size` setting.
+`omarchy display text size` setting and configured system monospace font.
 
 ## Requirements
 
 - Qt 6: `qt6-base`, `qt6-declarative`
 - `xdg-desktop-portal` and a portal backend
-
-The iA Writer Mono font is bundled under the SIL Open Font License 1.1; see
-`fonts/OFL.txt`. The font is copyright Information Architects Inc. and based on
-IBM Plex, copyright IBM Corp.
 
 ## Development
 
